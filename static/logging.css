@@ -1,0 +1,6 @@
+.logging-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px}
+.logging-tools label{font-size:10px;color:var(--muted)}
+.logging-tools select{width:auto;padding:7px 8px;font-size:10px}
+.logging-tools .button{padding:7px 9px}
+.logging-tools small{flex-basis:100%;font-size:9px;color:#778397;overflow-wrap:anywhere}
+.logging-note{display:block;color:#778397;font-size:9px;line-height:1.45;margin-top:8px}

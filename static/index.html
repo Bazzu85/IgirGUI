@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Igir GUI</title>
+  <link rel="icon" type="image/svg+xml" href="/static/igir-gui.svg">
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/updates.css">
+  <link rel="stylesheet" href="/static/logging.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><div class="brand-mark">I</div><div><h1>Igir GUI</h1><p>ROM collection manager</p></div></div>
+    <div class="profile-tools">
+      <label for="profileSelect">Profilo</label><select id="profileSelect"><option value="">Configurazione corrente</option></select>
+      <button id="loadProfile" class="button subtle">Carica</button><button id="saveProfile" class="button subtle">Salva</button>
+      <button id="duplicateProfile" class="button subtle">Duplica</button><button id="deleteProfile" class="button danger subtle">Elimina</button>
+    </div>
+  </header>
+  <main>
+    <section class="hero">
+      <div><span class="eyebrow">WORKFLOW ROM</span><h2>Organizza la tua collezione.</h2><p>Configura Igir, controlla il comando generato e avvialo in sicurezza.</p></div>
+      <div class="status-card"><span id="statusDot" class="status-dot"></span><div><strong id="runStatus">Pronto</strong><small id="statusDetail">Nessun processo in esecuzione</small></div></div>
+    </section>
+    <div class="layout">
+      <div class="main-column">
+        <section class="panel">
+          <div class="section-heading"><span class="step">01</span><div><h3>Percorsi & DAT</h3><p>Una voce per riga. Sono supportati glob e percorsi con spazi.</p></div></div>
+          <div class="form-grid">
+            <label class="field full">Input ROM <textarea id="inputs" rows="3" placeholder="D:\ROMs&#10;D:\Incoming\*.zip"></textarea><small>Per limitare le estensioni, usa glob nei percorsi (ad es. <code>*.nes</code> o <code>*.zip</code>).</small></label>
+            <label class="field full">File o cartelle DAT <textarea id="dats" rows="2" placeholder="D:\DATs\No-Intro"></textarea></label>
+            <label class="field">Output ROM <input id="output" placeholder="D:\ROMs\{romm}"></label>
+            <label class="field">Eseguibile Igir <input id="executable" placeholder="Vuoto = npx igir@latest"></label>
+            <div class="field full"><span class="field-label">Token rapidi</span><div class="token-row">
+              <button class="token" data-token="{romm}">{romm}</button><button class="token" data-token="{datName}">{datName}</button><button class="token" data-token="{region}">{region}</button><button class="token" data-token="{language}">{language}</button><button class="token" data-token="{type}">{type}</button><button class="token" data-token="{outputBasename}">{outputBasename}</button>
+            </div><small>Inserisci il token nel percorso di output. Igir lo risolve durante la scrittura.</small></div>
+          </div>
+        </section>
+        <section class="panel">
+          <div class="section-heading"><span class="step">02</span><div><h3>Operazioni</h3><p>Seleziona una o più azioni compatibili secondo Igir.</p></div></div>
+          <div class="operation-grid">
+            <label class="check-card"><input type="checkbox" name="command" value="copy" checked><span><b>Copia</b><small>Scrivi una nuova collezione</small></span></label>
+            <label class="check-card"><input type="checkbox" name="command" value="move"><span><b>Sposta</b><small>Sposta i file di origine</small></span></label>
+            <label class="check-card"><input type="checkbox" name="command" value="link"><span><b>Collega</b><small><select id="link_mode"><option>hardlink</option><option>symlink</option><option>reflink</option></select></small></span></label>
+            <label class="check-card"><input type="checkbox" name="command" value="extract"><span><b>Estrai</b><small>Estrazione durante copia/spostamento</small></span></label>
+            <label class="check-card"><input type="checkbox" name="command" value="zip"><span><b>Archivia ZIP</b><small>Compressione durante la scrittura</small></span></label>
+            <label class="check-card"><input type="checkbox" name="command" value="test"><span><b>Verifica</b><small>Controlla accuratezza ROM</small></span></label>
+            <label class="check-card"><input type="checkbox" name="command" value="playlist"><span><b>Playlist</b><small>Playlist per giochi multi-disco</small></span></label>
+            <label class="check-card"><input type="checkbox" name="command" value="report"><span><b>Report</b><small>CSV di ROM presenti e mancanti</small></span></label>
+            <label class="check-card"><input type="checkbox" name="command" value="fixdat"><span><b>Fixdat</b><small>DAT con ROM mancanti</small></span></label>
+            <label class="check-card"><input type="checkbox" name="command" value="clean"><span><b>Pulisci</b><small>Ricicla file sconosciuti nell’output</small></span></label>
+          </div>
+          <div class="form-grid compact">
+            <label class="field">Modalità playlist <select id="playlist_mode"><option value="multiple">Solo multi-ROM</option><option value="always">Sempre</option></select></label>
+            <label class="field">Estensioni playlist <input id="playlist_extensions" placeholder=".ccd,.chd,.cue,.iso"></label>
+            <label class="field">Percorso report CSV <input id="report_output" placeholder="igir_%YYYY-%MM-%DD.csv"></label>
+            <label class="field">Cartella Fixdat <input id="fixdat_output" placeholder="D:\DATs\fixdat"></label>
+          </div>
+        </section>
+        <section class="panel">
+          <div class="section-heading"><span class="step">03</span><div><h3>Organizzazione & filtri</h3><p>Struttura output, preferenze 1G1R e selezione delle varianti.</p></div></div>
+          <div class="form-grid compact">
+            <label class="field">Cartella per gioco <select id="dir_game_subdir"><option value="multiple">Se più ROM</option><option value="never">Mai</option><option value="always">Sempre</option></select></label>
+            <label class="field">Preferenza revisione <select id="prefer_revision"><option value="">Predefinita</option><option value="older">Più vecchia</option><option value="newer">Più recente</option></select></label>
+            <label class="field">Lingue prioritarie <input id="prefer_language" placeholder="EN,IT"></label>
+            <label class="field">Regioni prioritarie <input id="prefer_region" placeholder="USA,WORLD,EUR"></label>
+            <label class="field">Filtra lingue <input id="filter_language" placeholder="EN,IT"></label>
+            <label class="field">Filtra regioni <input id="filter_region" placeholder="USA,EUR"></label>
+            <label class="field">Merge ROM set <select id="merge_roms"><option value="">Predefinito</option><option>fullnonmerged</option><option>nonmerged</option><option>split</option><option>merged</option></select></label>
+            <label class="field full">Filtra nomi (regex, una per riga) <textarea id="filter_regex" rows="2" placeholder="(USA|Europe)"></textarea></label>
+            <label class="field full">Escludi nomi (regex, una per riga) <textarea id="filter_regex_exclude" rows="2" placeholder="(Beta|Demo)"></textarea></label>
+          </div>
+          <div class="toggle-grid">
+            <label><input id="single" type="checkbox"><span>1G1R (--single)</span></label>
+            <label><input id="only_retail" type="checkbox"><span>Solo retail</span></label>
+            <label><input id="prefer_verified" type="checkbox"><span>Preferisci verificati</span></label>
+            <label><input id="prefer_good" type="checkbox"><span>Preferisci dump buoni</span></label>
+            <label><input id="prefer_retail" type="checkbox"><span>Preferisci retail in 1G1R</span></label>
+            <label><input id="merge_discs" type="checkbox"><span>Unisci giochi multi-disco</span></label>
+            <label><input id="exclude_disks" type="checkbox"><span>Escludi CHD</span></label>
+          </div>
+        </section>
+        <details class="panel">
+          <summary><span class="step">04</span><span><b>Funzioni speciali & scrittura</b><small>Patch, header, arcade e sovrascrittura</small></span></summary>
+          <div class="form-grid compact details-body">
+            <label class="field full">Percorsi patch ROM <textarea id="patch_inputs" rows="2" placeholder="D:\Patches"></textarea></label>
+            <label class="field">Header da rilevare (glob) <input id="header" placeholder="*.nes"></label>
+            <label class="field">Rimuovi header (estensioni) <input id="remove_headers" placeholder=".nes,.smc"></label>
+            <label class="field">Livello log <select id="verbose"><option value="0">Normale</option><option value="1">Dettagliato</option><option value="2">Debug</option><option value="3">Molto dettagliato</option></select></label>
+            <div class="toggle-grid full">
+              <label><input id="patch_only" type="checkbox"><span>Scrivi solo ROM patchate</span></label>
+              <label><input id="dir_mirror" type="checkbox"><span>Replica cartelle input (--dir-mirror)</span></label>
+              <label><input id="dir_dat_name" type="checkbox"><span>Cartella con nome DAT</span></label>
+              <label><input id="dir_dat_description" type="checkbox"><span>Cartella con descrizione DAT</span></label>
+              <label><input id="dir_letter" type="checkbox"><span>Raggruppa per iniziale</span></label>
+              <label><input id="overwrite" type="checkbox"><span>Sovrascrivi file</span></label>
+              <label><input id="overwrite_invalid" type="checkbox"><span>Sovrascrivi file non validi</span></label>
+              <label><input id="symlink_relative" type="checkbox"><span>Symlink relativi</span></label>
+              <label><input id="clean_dry_run" type="checkbox"><span>Solo anteprima pulizia</span></label>
+              <label><input id="no_demo" type="checkbox"><span>Escludi demo</span></label>
+              <label><input id="no_beta" type="checkbox"><span>Escludi beta</span></label>
+              <label><input id="no_sample" type="checkbox"><span>Escludi sample</span></label>
+              <label><input id="no_prototype" type="checkbox"><span>Escludi prototype</span></label>
+              <label><input id="no_unlicensed" type="checkbox"><span>Escludi non licenziati</span></label>
+              <label><input id="no_bad" type="checkbox"><span>Escludi dump bad</span></label>
+              <label><input id="no_unverified" type="checkbox"><span>Escludi non verificati</span></label>
+            </div>
+          </div>
+        </details>
+        <section class="panel update-panel">
+          <div class="section-heading"><span class="step">06</span><div><h3>Aggiornamenti Igir</h3><p>Confronta la release npm e aggiorna la versione gestita da npx.</p></div></div>
+          <div id="updateStatus" class="validation">Controlla la versione pubblicata su npm.</div>
+          <div class="button-row">
+            <button id="checkIgirUpdates" class="button subtle">Controlla aggiornamenti</button>
+            <button id="updateIgir" class="button primary">Aggiorna Igir (npx)</button>
+          </div>
+          <small id="updateHelp">Con un eseguibile personalizzato il controllo legge la sua versione, ma l'aggiornamento del binario è manuale.</small>
+        </section>
+      </div>
+      <aside class="side-column">
+        <section class="panel command-panel">
+          <div class="section-heading"><span class="step">05</span><div><h3>Comando CLI</h3><p>Anteprima aggiornata con la configurazione.</p></div></div>
+          <div id="validation" class="validation">Compila gli input richiesti per generare il comando.</div>
+          <pre id="commandPreview" class="command-preview">npx igir@latest copy</pre>
+          <div id="warnings" class="warnings"></div>
+          <div class="button-row"><button id="copyCommand" class="button subtle">Copia comando</button><button id="previewButton" class="button subtle">Anteprima</button></div>
+          <div class="run-row"><button id="runButton" class="button primary">▶ Avvia</button><button id="stopButton" class="button stop" disabled>■ Stop</button></div>
+          <div class="progress-track"><div id="progressBar"></div></div><small id="progressText">La modalità Anteprima non esegue Igir.</small>
+        </section>
+        <section class="panel log-panel">
+          <div class="log-heading"><div><h3>Registro attività</h3><small id="logCount">0 righe</small></div><div class="log-actions"><select id="logFilter" aria-label="Filtra log"><option value="all">Tutti</option><option value="stdout">Output</option><option value="stderr">Errori</option><option value="system">Sistema</option></select><button id="downloadLog" class="icon-button" title="Scarica log">↓</button><button id="clearLog" class="icon-button" title="Pulisci log">×</button></div></div>
+          <div class="logging-tools">
+            <label for="logLevel">Livello log backend</label>
+            <select id="logLevel"><option>DEBUG</option><option selected>INFO</option><option>WARNING</option><option>ERROR</option></select>
+            <button id="exportDebugLogs" class="button subtle">Scarica bundle diagnostico</button>
+            <small id="logFileLocation">File di log: caricamento…</small>
+          </div>
+          <div id="logOutput" class="log-output" aria-live="polite"></div>
+          <small class="logging-note">DEBUG registra anche output e argomenti Igir (inclusi i percorsi selezionati). Il bundle esporta i log correnti e ruotati.</small>
+        </section>
+      </aside>
+    </div>
+    <footer>Igir è un tool CLI separato. Per l’avvio via npx è necessario Node.js installato.</footer>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,271 @@
+const fields = [
+  'executable','inputs','dats','output','report_output','fixdat_output','link_mode',
+  'dir_mirror','dir_dat_name','dir_dat_description','dir_letter','dir_game_subdir','single',
+  'prefer_region','prefer_language','filter_region','filter_language','prefer_revision',
+  'prefer_verified','prefer_good','prefer_retail','only_retail','filter_regex','filter_regex_exclude',
+  'no_demo','no_beta','no_sample','no_prototype','no_unlicensed','no_bad','no_unverified',
+  'merge_roms','merge_discs','exclude_disks','patch_inputs','patch_only',
+  'playlist_mode','playlist_extensions','header','remove_headers','overwrite','overwrite_invalid',
+  'clean_dry_run','symlink_relative','verbose'
+];
+const boolFields = new Set(['dir_mirror','dir_dat_name','dir_dat_description','dir_letter','single','prefer_verified','prefer_good','prefer_retail','only_retail','no_demo','no_beta','no_sample','no_prototype','no_unlicensed','no_bad','no_unverified','merge_discs','exclude_disks','patch_only','overwrite','overwrite_invalid','clean_dry_run','symlink_relative']);
+const multiFields = new Set(['inputs','dats','patch_inputs','filter_regex','filter_regex_exclude']);
+const $ = (id) => document.getElementById(id);
+let latestConfig = {};
+let logLines = [];
+let source;
+let currentStatus = 'idle';
+let updateInProgress = false;
+
+function splitLines(value) { return value.split(/\r?\n/).map(x => x.trim()).filter(Boolean); }
+function collectConfig() {
+  const config = {};
+  for (const id of fields) {
+    const element = $(id);
+    if (boolFields.has(id)) config[id] = element.checked;
+    else if (multiFields.has(id)) config[id] = splitLines(element.value);
+    else config[id] = element.value;
+  }
+  config.verbose = Number(config.verbose || 0);
+  config.commands = [...document.querySelectorAll('input[name="command"]:checked')].map(el => el.value);
+  return config;
+}
+async function request(path, options = {}) {
+  const response = await fetch(path, {headers:{'Content-Type':'application/json'}, ...options});
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.detail || `Richiesta non riuscita (${response.status})`);
+  return data;
+}
+async function refreshPreview() {
+  latestConfig = collectConfig();
+  try {
+    const result = await request('/api/preview', {method:'POST', body:JSON.stringify(latestConfig)});
+    $('commandPreview').textContent = result.command;
+    $('warnings').replaceChildren(...result.warnings.map(text => {
+      const el = document.createElement('div'); el.className='warning'; el.textContent=text; return el;
+    }));
+    $('validation').textContent = result.warnings.some(w => w.startsWith('Anteprima:')) ? 'Comando valido · anteprima' : 'Comando pronto';
+    $('validation').className = 'validation good';
+    $('runButton').disabled = currentStatus === 'running';
+  } catch (error) {
+    $('commandPreview').textContent = '(completa i campi richiesti)';
+    $('validation').textContent = error.message;
+    $('validation').className = 'validation bad';
+    $('warnings').replaceChildren();
+    $('runButton').disabled = true;
+  }
+}
+function setStatus(status, progress, returnCode) {
+  currentStatus = status;
+  const running = status === 'running';
+  $('statusDot').classList.toggle('running', running);
+  const labels = {idle:'Pronto',running:'In esecuzione',finished:'Completato',stopped:'Interrotto',error:'Errore'};
+  $('runStatus').textContent = labels[status] || status;
+  $('statusDetail').textContent = running ? 'Igir sta elaborando la collezione' : (returnCode === 0 ? 'Processo terminato correttamente' : status === 'error' ? 'Controlla il registro attività' : status === 'stopped' ? 'Processo arrestato' : 'Nessun processo in esecuzione');
+  $('runButton').disabled = running || $('validation').classList.contains('bad');
+  $('stopButton').disabled = !running;
+  $('progressBar').style.width = `${progress ?? 0}%`;
+  $('progressText').textContent = running ? (progress ? `${progress}%` : 'In esecuzione…') : (status === 'finished' ? 'Completato' : 'La modalità Anteprima non esegue Igir.');
+  if (updateInProgress && !running) {
+    $('updateStatus').className = status === 'finished' ? 'validation good' : 'validation bad';
+    $('updateStatus').textContent = status === 'finished'
+      ? 'Aggiornamento completato. Verifica la versione nel registro attività.'
+      : 'Aggiornamento non riuscito; consulta il registro attività.';
+    updateInProgress = false;
+  }
+  updateExecutableHint();
+}
+function addLog(stream, line) {
+  const entry = {stream, line, time:new Date().toLocaleTimeString()};
+  logLines.push(entry);
+  if (logLines.length > 5000) logLines.shift();
+  const row = document.createElement('div');
+  row.className = `log-line ${stream}`;
+  row.dataset.stream = stream;
+  const timestamp = document.createElement('span'); timestamp.className='log-time'; timestamp.textContent=entry.time;
+  row.append(timestamp, document.createTextNode(line));
+  row.classList.toggle('hidden', $('logFilter').value !== 'all' && $('logFilter').value !== stream);
+  $('logOutput').append(row);
+  $('logOutput').scrollTop = $('logOutput').scrollHeight;
+  $('logCount').textContent = `${logLines.length} righe`;
+}
+function connectEvents() {
+  source = new EventSource('/api/events');
+  source.onmessage = event => {
+    const data = JSON.parse(event.data);
+    if (data.type === 'status') setStatus(data.status, data.progress, data.returnCode);
+    if (data.type === 'log') addLog(data.stream, data.line);
+  };
+  source.onerror = () => addLog('system','Connessione eventi in ripristino…');
+}
+async function refreshProfiles() {
+  const profiles = await request('/api/profiles');
+  const select = $('profileSelect');
+  const selected = select.value;
+  select.replaceChildren(new Option('Configurazione corrente',''));
+  Object.keys(profiles).sort().forEach(name => select.add(new Option(name,name)));
+  if (profiles[selected]) select.value = selected;
+}
+function updateExecutableHint() {
+  const customExecutable = Boolean($('executable').value.trim());
+  $('updateIgir').disabled = customExecutable || currentStatus === 'running';
+  $('updateIgir').textContent = customExecutable ? 'Aggiornamento manuale' : 'Aggiorna Igir (npx)';
+}
+function loadConfig(config) {
+  for (const id of fields) {
+    const el = $(id);
+    if (boolFields.has(id)) el.checked = Boolean(config[id]);
+    else if (multiFields.has(id)) el.value = (config[id] || []).join('\n');
+    else el.value = config[id] ?? '';
+  }
+  const commands = new Set(config.commands || ['copy']);
+  document.querySelectorAll('input[name="command"]').forEach(el => {el.checked = commands.has(el.value);});
+  refreshPreview();
+}
+async function saveProfile(name) {
+  await request('/api/profiles',{method:'POST',body:JSON.stringify({name,config:collectConfig()})});
+  await refreshProfiles();
+  $('profileSelect').value=name;
+  addLog('system',`Profilo "${name}" salvato.`);
+}
+document.addEventListener('input', refreshPreview);
+document.addEventListener('change', refreshPreview);
+$('executable').addEventListener('input', updateExecutableHint);
+document.querySelectorAll('.token').forEach(button => button.addEventListener('click', () => {
+  const output = $('output');
+  output.value += button.dataset.token;
+  output.focus();
+  refreshPreview();
+}));
+$('copyCommand').addEventListener('click', async () => {
+  await navigator.clipboard.writeText($('commandPreview').textContent);
+  addLog('system','Comando copiato negli appunti.');
+});
+$('previewButton').addEventListener('click', async () => {
+  await refreshPreview();
+  $('progressText').textContent='Anteprima generata: nessun comando è stato eseguito.';
+});
+$('runButton').addEventListener('click', async () => {
+  if (!confirm('Avviare il comando Igir mostrato nell’anteprima? Le operazioni move e overwrite possono modificare file.')) return;
+  try {
+    await request('/api/run',{method:'POST',body:JSON.stringify(collectConfig())});
+  } catch (error) { addLog('stderr',error.message); }
+});
+$('stopButton').addEventListener('click', async () => {
+  try { await request('/api/stop',{method:'POST'}); } catch (error) { addLog('stderr',error.message); }
+});
+$('checkIgirUpdates').addEventListener('click', async () => {
+  const status = $('updateStatus');
+  status.className = 'validation';
+  status.textContent = 'Controllo della release su npm…';
+  $('checkIgirUpdates').disabled = true;
+  try {
+    const result = await request('/api/igir/update-check', {
+      method:'POST',
+      body:JSON.stringify({executable:$('executable').value.trim()})
+    });
+    status.className = 'validation good';
+    if (result.managedByNpx) {
+      status.textContent = `Versione più recente pubblicata: ${result.latest}. npx userà igir@latest quando avvii un comando; premi Aggiorna per scaricarla e verificarla ora.`;
+      $('updateHelp').textContent = 'La versione gestita da npx non è installata in modo globale; l’aggiornamento scarica la release latest nella cache npm.';
+    } else {
+      const current = result.current;
+      const isCurrent = current === result.latest;
+      status.textContent = isCurrent
+        ? `Igir ${current} è aggiornato (release npm ${result.latest}).`
+        : `Eseguibile selezionato: ${current}. Release npm più recente: ${result.latest}.`;
+      status.className = isCurrent ? 'validation good' : 'validation bad';
+      $('updateHelp').textContent = 'Aggiorna il binario personalizzato con il metodo usato per installarlo; la GUI non lo sostituisce.';
+    }
+    addLog('system',status.textContent);
+  } catch (error) {
+    status.className = 'validation bad';
+    status.textContent = error.message;
+    addLog('stderr',`Controllo aggiornamenti Igir: ${error.message}`);
+  } finally {
+    $('checkIgirUpdates').disabled = false;
+  }
+});
+$('updateIgir').addEventListener('click', async () => {
+  if ($('executable').value.trim()) return;
+  if (!confirm('Scaricare/aggiornare Igir latest nella cache npx? Il comando non modifica i ROM.')) return;
+  try {
+    updateInProgress = true;
+    $('updateIgir').disabled = true;
+    $('updateStatus').className = 'validation';
+    $('updateStatus').textContent = 'Avvio npx per scaricare e verificare igir@latest…';
+    await request('/api/igir/update',{method:'POST',body:JSON.stringify({executable:''})});
+  } catch (error) {
+    updateInProgress = false;
+    $('updateStatus').className = 'validation bad';
+    $('updateStatus').textContent = error.message;
+    addLog('stderr',`Aggiornamento Igir: ${error.message}`);
+    updateExecutableHint();
+  }
+});
+$('profileSelect').addEventListener('change', async () => {
+  if (!$('profileSelect').value) return;
+});
+$('loadProfile').addEventListener('click', async () => {
+  const name=$('profileSelect').value;if(!name)return addLog('system','Seleziona un profilo.');
+  try { const profiles=await request('/api/profiles');loadConfig(profiles[name]);addLog('system',`Profilo "${name}" caricato.`); } catch(e){addLog('stderr',e.message);}
+});
+$('saveProfile').addEventListener('click', async () => {
+  const current=$('profileSelect').value;
+  const name=prompt('Nome del profilo:',current || 'Nuovo profilo');
+  if(name===null)return;
+  try{await saveProfile(name);}catch(e){addLog('stderr',e.message);}
+});
+$('duplicateProfile').addEventListener('click', async () => {
+  const name=$('profileSelect').value;if(!name)return addLog('system','Seleziona un profilo da duplicare.');
+  const copyName=prompt('Nome della copia:',`${name} (copia)`);if(copyName===null)return;
+  try {const all=await request('/api/profiles');if(!all[name])throw new Error('Profilo non trovato.');await request('/api/profiles',{method:'POST',body:JSON.stringify({name:copyName,config:all[name]})});await refreshProfiles();$('profileSelect').value=copyName;addLog('system',`Profilo duplicato come "${copyName}".`);}catch(e){addLog('stderr',e.message);}
+});
+$('deleteProfile').addEventListener('click', async () => {
+  const name=$('profileSelect').value;if(!name)return addLog('system','Seleziona un profilo da eliminare.');
+  if(!confirm(`Eliminare il profilo "${name}"?`))return;
+  try{await request(`/api/profiles/${encodeURIComponent(name)}`,{method:'DELETE'});await refreshProfiles();addLog('system',`Profilo "${name}" eliminato.`);}catch(e){addLog('stderr',e.message);}
+});
+$('logFilter').addEventListener('change', () => document.querySelectorAll('.log-line').forEach(row => row.classList.toggle('hidden',$('logFilter').value!=='all'&&$('logFilter').value!==row.dataset.stream)));
+$('clearLog').addEventListener('click', () => {$('logOutput').replaceChildren();logLines=[];$('logCount').textContent='0 righe';});
+$('downloadLog').addEventListener('click', () => {
+  const content=logLines.map(row=>`[${row.time}] [${row.stream}] ${row.line}`).join('\n');
+  const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([content],{type:'text/plain'}));link.download='igir-gui.log';link.click();URL.revokeObjectURL(link.href);
+});
+$('logLevel').addEventListener('change', async () => {
+  try {
+    const result = await request('/api/logging', {
+      method:'POST',
+      body:JSON.stringify({level:$('logLevel').value})
+    });
+    addLog('system',`Livello log backend impostato su ${result.level}.`);
+  } catch (error) {
+    addLog('stderr',`Modifica livello log: ${error.message}`);
+  }
+});
+$('exportDebugLogs').addEventListener('click', async () => {
+  try {
+    const response = await fetch('/api/logs/export');
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.detail || `Richiesta non riuscita (${response.status})`);
+    }
+    const link=document.createElement('a');
+    link.href=URL.createObjectURL(await response.blob());
+    link.download='igir-gui-diagnostics.zip';
+    link.click();
+    URL.revokeObjectURL(link.href);
+    addLog('system','Bundle diagnostico scaricato.');
+  } catch (error) {
+    addLog('stderr',`Esportazione log: ${error.message}`);
+  }
+});
+request('/api/logging').then(settings => {
+  $('logLevel').value = settings.level;
+  $('logFileLocation').textContent = `File: ${settings.file}`;
+}).catch(error => addLog('stderr',`Configurazione log: ${error.message}`));
+refreshPreview();
+connectEvents();
+refreshProfiles().catch(error=>addLog('stderr',error.message));
+request('/api/status').then(state=>setStatus(state.status,state.progress)).catch(error=>addLog('stderr',error.message));
+updateExecutableHint();

@@ -1,0 +1,72 @@
+# Igir GUI
+
+Frontend desktop per [Igir](https://igir.io/), costruito in Python con FastAPI e `pywebview`. L'interfaccia viene servita solo su `127.0.0.1` e si apre in una finestra nativa.
+
+## Requisiti
+
+- Python 3.10 o successivo
+- Node.js/npm nel `PATH` per il fallback `npx igir@latest`, oppure un eseguibile Igir scaricato localmente
+- Backend di `pywebview` disponibile sul sistema (su Windows WebView2; normalmente già incluso in Windows 10/11)
+- `uv`, installabile seguendo la [guida ufficiale](https://docs.astral.sh/uv/getting-started/installation/)
+
+## Avvio
+
+```powershell
+uv sync
+uv run app.py
+```
+
+Per avviare solo il server web (senza finestra desktop):
+
+```powershell
+uv run uvicorn app:app --host 127.0.0.1 --port 8000
+```
+
+Questo comando serve solo per lo sviluppo via browser; per la finestra standalone usare `uv run app.py`.
+
+## Build Windows EXE
+
+Da PowerShell, nella cartella del progetto:
+
+```powershell
+.\build.ps1
+```
+
+Lo script sincronizza anche il gruppo di dipendenze `build` e crea l'eseguibile standalone `dist\IgirGUI.exe` con PyInstaller. L'icona Windows e l'icona della finestra vengono generate da `resources\igir-gui.ico`; il browser usa la variante SVG in `static\igir-gui.svg`. La prima build può richiedere più tempo; per avviare il programma serve WebView2 installato su Windows.
+
+## Uso
+
+1. Inserisci input ROM e, quando richiesto dai comandi, i DAT e la directory di output.
+2. Scegli le operazioni e le opzioni; l'anteprima CLI viene aggiornata automaticamente.
+3. Usa **Anteprima** per verificare la configurazione senza eseguire Igir. Il pulsante **Avvia** chiede conferma prima di lanciare il processo.
+4. Segui stdout/stderr nel registro; **Stop** invia una richiesta di terminazione al processo.
+5. Salva e riusa profili. I profili sono memorizzati in `%APPDATA%\IgirGUI\profiles.json` su Windows o `~/.config/IgirGUI/profiles.json` su Linux/macOS.
+6. Nella sezione **Aggiornamenti Igir**, controlla la versione pubblicata su npm. Se usi `npx`, **Aggiorna Igir** scarica/risolve la versione `latest` e ne mostra la versione nel registro. Se hai impostato un eseguibile personalizzato, la GUI può confrontarne la versione ma l'aggiornamento del binario va eseguito manualmente secondo il metodo con cui è stato installato.
+
+I comandi vengono passati a `subprocess` come argomenti distinti (senza shell), mentre il testo mostrato è la forma quotata per il sistema operativo. Le opzioni sono adattate all'interfaccia CLI documentata da Igir; verificare la compatibilità con la versione installata prima di una scrittura distruttiva.
+
+## Log e diagnostica
+
+L'applicazione scrive log rotanti in `logs\igir-gui.log` (fino a 5 file di backup, 5 MiB ciascuno). Nella GUI puoi scegliere il livello `DEBUG`, `INFO`, `WARNING` o `ERROR` e scaricare un bundle ZIP con log e informazioni essenziali di runtime. `DEBUG` include gli argomenti Igir e le righe di output; può quindi contenere percorsi locali e va condiviso solo dopo averlo controllato.
+
+Quando esegui il sorgente, i log si trovano nella cartella `logs` del progetto; con l'EXE vengono creati nella cartella `logs` accanto a `dist\IgirGUI.exe`.
+
+## Gestione ambiente con uv
+
+Le dipendenze e i vincoli del progetto sono definiti in `pyproject.toml`; `uv.lock` blocca le versioni risolte. Dopo aver modificato le dipendenze, esegui `uv lock` e poi `uv sync`. Per lanciare i test: `uv run python -m unittest discover -s tests -v`.
+
+## Struttura
+
+- `app.py`: avvio finestra e API FastAPI locale
+- `igir_gui/command.py`: configurazione tipizzata e builder argv
+- `igir_gui/updates.py`: controllo versione npm e aggiornamento della versione npx
+- `igir_gui/logging_config.py`: log rotanti e livelli configurabili
+- `igir_gui/profiles.py`: persistenza JSON dei profili
+- `igir_gui/runner.py`: gestione processo Igir e eventi log
+- `static/`: frontend HTML/CSS/JavaScript
+- `build.ps1`: build PyInstaller per Windows
+- `tests/`: test mirati al builder CLI
+
+## Nota di sicurezza
+
+Igir opera sui file indicati. In particolare `move`, `clean`, `--overwrite` e `--overwrite-invalid` possono spostare o modificare dati. Controlla sempre percorsi e anteprima prima di avviare.

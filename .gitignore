@@ -1,0 +1,14 @@
+# Python bytecode and caches
+__pycache__/
+*.py[cod]
+
+# Local environments
+/.venv/
+
+# PyInstaller output
+/build/
+/dist/
+
+# Application logs
+logs/
+*.log

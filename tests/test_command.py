@@ -1,0 +1,91 @@
+import unittest
+import json
+import sys
+import time
+from unittest.mock import patch
+
+from igir_gui.command import IgirConfig, build_command
+from igir_gui.runner import ProcessRunner
+from igir_gui.updates import compare_versions, npx_update_command, read_binary_version
+
+
+class CommandBuilderTests(unittest.TestCase):
+    def test_builds_fallback_and_preserves_paths(self) -> None:
+        result = build_command(IgirConfig(
+            inputs=[r"D:\My ROMs"],
+            dats=[r"D:\DAT files"],
+            output=r"D:\output\{romm}",
+            single=True,
+            prefer_region="USA,EUR",
+        ))
+
+        self.assertEqual(result.argv[:3], ["npx", "igir@latest", "copy"])
+        self.assertEqual(result.argv[result.argv.index("--input") + 1], r"D:\My ROMs")
+        self.assertEqual(result.argv[result.argv.index("--output") + 1], r"D:\output\{romm}")
+        self.assertIn("--single", result.argv)
+        self.assertTrue(result.display.startswith("npx igir@latest copy"))
+
+    def test_validation_requires_dat_for_report_and_single(self) -> None:
+        with self.assertRaisesRegex(ValueError, "DAT"):
+            build_command(IgirConfig(inputs=["roms"], commands=["report"]))
+
+        with self.assertRaisesRegex(ValueError, "--single"):
+            build_command(IgirConfig(inputs=["roms"], output="out", commands=["test"], single=True))
+
+    def test_validation_rejects_archive_action_without_writer(self) -> None:
+        with self.assertRaisesRegex(ValueError, "copy o move"):
+            build_command(IgirConfig(inputs=["roms"], output="out", commands=["zip"]))
+        with self.assertRaisesRegex(ValueError, "cartella di output"):
+            build_command(IgirConfig(commands=["clean"]))
+
+    def test_dry_run_only_adds_a_warning_not_an_igir_argument(self) -> None:
+        result = build_command(IgirConfig(inputs=["roms"], output="out"), dry_run=True)
+
+        self.assertNotIn("--dry-run", result.argv)
+        self.assertTrue(any("non è stato eseguito" in warning for warning in result.warnings))
+
+    def test_runner_streams_output_and_finishes(self) -> None:
+        runner = ProcessRunner()
+        subscriber = runner.subscribe()
+        runner.start([
+            sys.executable,
+            "-c",
+            "import sys; print('stdout-ready'); print('stderr-ready', file=sys.stderr)",
+        ])
+
+        deadline = time.monotonic() + 5
+        while runner.status["status"] == "running" and time.monotonic() < deadline:
+            time.sleep(0.02)
+
+        self.assertEqual(runner.status["status"], "finished")
+        messages = []
+        while not subscriber.empty():
+            messages.append(json.loads(subscriber.get_nowait()))
+        self.assertTrue(any(item.get("line") == "stdout-ready" and item["stream"] == "stdout" for item in messages))
+        self.assertTrue(any(item.get("line") == "stderr-ready" and item["stream"] == "stderr" for item in messages))
+        runner.unsubscribe(subscriber)
+
+
+class UpdateTests(unittest.TestCase):
+    def test_comparison_handles_unknown_version_and_latest_mismatch(self) -> None:
+        self.assertIsNone(compare_versions(None, "5.8.1"))
+        self.assertFalse(compare_versions("5.8.1", "5.8.1"))
+        self.assertTrue(compare_versions("5.8.0", "5.8.1"))
+        self.assertFalse(compare_versions("5.9.0", "5.8.1"))
+        self.assertTrue(compare_versions("5.8.1-beta.1", "5.8.1"))
+
+    def test_npx_update_runs_latest_package_and_requests_version(self) -> None:
+        self.assertEqual(npx_update_command(), ["npx", "--yes", "igir@latest", "--version"])
+
+    @patch("igir_gui.updates.subprocess.run")
+    def test_reads_version_from_custom_binary(self, run) -> None:
+        run.return_value.returncode = 0
+        run.return_value.stdout = "Igir v5.8.1\n"
+        run.return_value.stderr = ""
+
+        self.assertEqual(read_binary_version("C:\\tools\\igir.exe"), "5.8.1")
+        self.assertEqual(run.call_args.args[0], ["C:\\tools\\igir.exe", "--version"])
+
+
+if __name__ == "__main__":
+    unittest.main()

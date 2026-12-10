@@ -1,0 +1,1 @@
+"""Igir GUI application package."""

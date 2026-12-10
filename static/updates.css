@@ -1,0 +1,3 @@
+.update-panel>small{display:block;color:var(--muted);font-size:10px;line-height:1.5;margin-top:10px}
+.update-panel .button-row{flex-wrap:wrap}
+.update-panel .button.primary{flex:0 1 auto;padding:9px 13px}
