@@ -19,6 +19,29 @@ let updateInProgress = false;
 let datDownloadRunning = false;
 
 function splitLines(value) { return value.split(/\r?\n/).map(x => x.trim()).filter(Boolean); }
+async function browsePaths(button) {
+  const api = window.pywebview?.api;
+  if (!api) throw new Error('La selezione dal filesystem è disponibile nella finestra desktop.');
+  const target = $(button.dataset.browseTarget);
+  if (!target) throw new Error('Campo percorso non trovato.');
+  button.disabled = true;
+  try {
+    const paths = await api.select_paths(
+      button.dataset.browseMode,
+      button.dataset.browseMultiple === 'true'
+    );
+    if (!paths.length) return;
+    if (target instanceof HTMLTextAreaElement) {
+      target.value = [...new Set([...splitLines(target.value), ...paths])].join('\n');
+    } else {
+      target.value = paths[0];
+    }
+    target.dispatchEvent(new Event('input', {bubbles:true}));
+    addLog('system',`Percorso selezionato: ${paths.join(', ')}`);
+  } finally {
+    button.disabled = false;
+  }
+}
 function collectConfig() {
   const config = {};
   for (const id of fields) {
@@ -171,6 +194,13 @@ document.querySelectorAll('.token').forEach(button => button.addEventListener('c
   output.value += button.dataset.token;
   output.focus();
   refreshPreview();
+}));
+document.querySelectorAll('.browse-button').forEach(button => button.addEventListener('click', async () => {
+  try {
+    await browsePaths(button);
+  } catch (error) {
+    addLog('stderr',`Selezione percorso: ${error.message}`);
+  }
 }));
 $('copyCommand').addEventListener('click', async () => {
   await navigator.clipboard.writeText($('commandPreview').textContent);

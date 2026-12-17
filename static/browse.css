@@ -1,0 +1,6 @@
+.field-control{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:start}
+.field-control input,.field-control textarea{min-width:0}
+.field-control>.browse-button{align-self:start}
+.browse-buttons{display:grid;gap:6px}
+.browse-button{padding:8px 10px}
+@media(max-width:700px){.field-control{grid-template-columns:minmax(0,1fr)}.browse-buttons{display:flex;flex-wrap:wrap}}

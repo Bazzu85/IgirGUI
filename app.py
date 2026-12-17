@@ -125,6 +125,34 @@ class DatDownloadPayload(BaseModel):
     system: str = ""
 
 
+class BrowseApi:
+    def select_paths(
+        self,
+        mode: str,
+        allow_multiple: bool = False,
+    ) -> list[str]:
+        dialog_types = {
+            "file": webview.FileDialog.OPEN,
+            "folder": webview.FileDialog.FOLDER,
+            "executable": webview.FileDialog.OPEN,
+            "save_csv": webview.FileDialog.SAVE,
+        }
+        file_types = {
+            "executable": ("Executable files (*.exe)", "All files (*.*)"),
+            "save_csv": ("CSV files (*.csv)", "All files (*.*)"),
+        }.get(mode, ())
+        if mode not in dialog_types:
+            raise ValueError(f"Tipo di selezione non supportato: {mode}")
+        if not webview.windows:
+            raise RuntimeError("La finestra desktop non è disponibile.")
+        selected = webview.windows[0].create_file_dialog(
+            dialog_types[mode],
+            allow_multiple=allow_multiple and mode not in {"executable", "save_csv"},
+            file_types=file_types,
+        )
+        return list(selected or ())
+
+
 def to_config(payload: ConfigPayload) -> IgirConfig:
     try:
         return IgirConfig(**payload.model_dump())
@@ -465,7 +493,15 @@ def main() -> None:
             )
         time.sleep(0.05)
 
-    webview.create_window("Igir GUI — ROM Collection Manager", url, width=1280, height=860, min_size=(960, 640), resizable=True)
+    webview.create_window(
+        "Igir GUI — ROM Collection Manager",
+        url,
+        width=1280,
+        height=860,
+        min_size=(960, 640),
+        resizable=True,
+        js_api=BrowseApi(),
+    )
     try:
         logger.info("Apertura finestra desktop su http://127.0.0.1:%s/", port)
         webview.start(icon=str(ICON))

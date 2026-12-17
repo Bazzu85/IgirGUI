@@ -36,7 +36,7 @@ Lo script sincronizza anche il gruppo di dipendenze `build` e crea l'eseguibile 
 
 ## Uso
 
-1. Inserisci input ROM e, quando richiesto dai comandi, i DAT e la directory di output.
+1. Inserisci input ROM e, quando richiesto dai comandi, i DAT e la directory di output. Nella finestra desktop puoi usare **Sfoglia** per selezionare cartelle o file dal filesystem; le selezioni multiple si aggiungono ai percorsi già inseriti.
 2. Scegli le operazioni e le opzioni; l'anteprima CLI viene aggiornata automaticamente.
 3. Usa **Anteprima** per verificare la configurazione senza eseguire Igir. Il pulsante **Avvia** chiede conferma prima di lanciare il processo.
 4. Segui stdout/stderr nel registro; **Stop** invia una richiesta di terminazione al processo.

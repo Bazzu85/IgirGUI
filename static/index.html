@@ -6,6 +6,7 @@
   <title>Igir GUI</title>
   <link rel="icon" type="image/svg+xml" href="/static/igir-gui.svg">
   <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/browse.css">
   <link rel="stylesheet" href="/static/updates.css">
   <link rel="stylesheet" href="/static/logging.css">
   <link rel="stylesheet" href="/static/dats.css">
@@ -29,10 +30,41 @@
         <section class="panel">
           <div class="section-heading"><span class="step">01</span><div><h3>Percorsi & DAT</h3><p>Una voce per riga. Sono supportati glob e percorsi con spazi.</p></div></div>
           <div class="form-grid">
-            <label class="field full">Input ROM <textarea id="inputs" rows="3" placeholder="D:\ROMs&#10;D:\Incoming\*.zip"></textarea><small>Per limitare le estensioni, usa glob nei percorsi (ad es. <code>*.nes</code> o <code>*.zip</code>).</small></label>
-            <label class="field full">File o cartelle DAT <textarea id="dats" rows="2" placeholder="D:\DATs\No-Intro"></textarea></label>
-            <label class="field">Output ROM <input id="output" placeholder="D:\ROMs\{romm}"></label>
-            <label class="field">Eseguibile Igir <input id="executable" placeholder="Vuoto = npx igir@latest"></label>
+            <div class="field full">
+              <label for="inputs">Input ROM</label>
+              <div class="field-control">
+                <textarea id="inputs" rows="3" placeholder="D:\ROMs&#10;D:\Incoming\*.zip"></textarea>
+                <div class="browse-buttons">
+                  <button type="button" class="button subtle browse-button" data-browse-target="inputs" data-browse-mode="folder" data-browse-multiple="true">Sfoglia cartelle</button>
+                  <button type="button" class="button subtle browse-button" data-browse-target="inputs" data-browse-mode="file" data-browse-multiple="true">Sfoglia file</button>
+                </div>
+              </div>
+              <small>Per limitare le estensioni, usa glob nei percorsi (ad es. <code>*.nes</code> o <code>*.zip</code>).</small>
+            </div>
+            <div class="field full">
+              <label for="dats">File o cartelle DAT</label>
+              <div class="field-control">
+                <textarea id="dats" rows="2" placeholder="D:\DATs\No-Intro"></textarea>
+                <div class="browse-buttons">
+                  <button type="button" class="button subtle browse-button" data-browse-target="dats" data-browse-mode="folder" data-browse-multiple="true">Sfoglia cartelle</button>
+                  <button type="button" class="button subtle browse-button" data-browse-target="dats" data-browse-mode="file" data-browse-multiple="true">Sfoglia file</button>
+                </div>
+              </div>
+            </div>
+            <div class="field">
+              <label for="output">Output ROM</label>
+              <div class="field-control">
+                <input id="output" placeholder="D:\ROMs\{romm}">
+                <button type="button" class="button subtle browse-button" data-browse-target="output" data-browse-mode="folder">Sfoglia…</button>
+              </div>
+            </div>
+            <div class="field">
+              <label for="executable">Eseguibile Igir</label>
+              <div class="field-control">
+                <input id="executable" placeholder="Vuoto = npx igir@latest">
+                <button type="button" class="button subtle browse-button" data-browse-target="executable" data-browse-mode="executable">Sfoglia…</button>
+              </div>
+            </div>
             <div class="field full"><span class="field-label">Token rapidi</span><div class="token-row">
               <button class="token" data-token="{romm}">{romm}</button><button class="token" data-token="{datName}">{datName}</button><button class="token" data-token="{region}">{region}</button><button class="token" data-token="{language}">{language}</button><button class="token" data-token="{type}">{type}</button><button class="token" data-token="{outputBasename}">{outputBasename}</button>
             </div><small>Inserisci il token nel percorso di output. Igir lo risolve durante la scrittura.</small></div>
@@ -55,8 +87,20 @@
           <div class="form-grid compact">
             <label class="field">Modalità playlist <select id="playlist_mode"><option value="multiple">Solo multi-ROM</option><option value="always">Sempre</option></select></label>
             <label class="field">Estensioni playlist <input id="playlist_extensions" placeholder=".ccd,.chd,.cue,.iso"></label>
-            <label class="field">Percorso report CSV <input id="report_output" placeholder="igir_%YYYY-%MM-%DD.csv"></label>
-            <label class="field">Cartella Fixdat <input id="fixdat_output" placeholder="D:\DATs\fixdat"></label>
+            <div class="field">
+              <label for="report_output">Percorso report CSV</label>
+              <div class="field-control">
+                <input id="report_output" placeholder="igir_%YYYY-%MM-%DD.csv">
+                <button type="button" class="button subtle browse-button" data-browse-target="report_output" data-browse-mode="save_csv">Sfoglia…</button>
+              </div>
+            </div>
+            <div class="field">
+              <label for="fixdat_output">Cartella Fixdat</label>
+              <div class="field-control">
+                <input id="fixdat_output" placeholder="D:\DATs\fixdat">
+                <button type="button" class="button subtle browse-button" data-browse-target="fixdat_output" data-browse-mode="folder">Sfoglia…</button>
+              </div>
+            </div>
           </div>
         </section>
         <section class="panel">
@@ -85,7 +129,16 @@
         <details class="panel">
           <summary><span class="step">04</span><span><b>Funzioni speciali & scrittura</b><small>Patch, header, arcade e sovrascrittura</small></span></summary>
           <div class="form-grid compact details-body">
-            <label class="field full">Percorsi patch ROM <textarea id="patch_inputs" rows="2" placeholder="D:\Patches"></textarea></label>
+            <div class="field full">
+              <label for="patch_inputs">Percorsi patch ROM</label>
+              <div class="field-control">
+                <textarea id="patch_inputs" rows="2" placeholder="D:\Patches"></textarea>
+                <div class="browse-buttons">
+                  <button type="button" class="button subtle browse-button" data-browse-target="patch_inputs" data-browse-mode="folder" data-browse-multiple="true">Sfoglia cartelle</button>
+                  <button type="button" class="button subtle browse-button" data-browse-target="patch_inputs" data-browse-mode="file" data-browse-multiple="true">Sfoglia file</button>
+                </div>
+              </div>
+            </div>
             <label class="field">Header da rilevare (glob) <input id="header" placeholder="*.nes"></label>
             <label class="field">Rimuovi header (estensioni) <input id="remove_headers" placeholder=".nes,.smc"></label>
             <label class="field">Livello log <select id="verbose"><option value="0">Normale</option><option value="1">Dettagliato</option><option value="2">Debug</option><option value="3">Molto dettagliato</option></select></label>
