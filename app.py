@@ -43,9 +43,11 @@ from igir_gui.logging_config import (
 from igir_gui.profiles import load_profiles, save_profiles
 from igir_gui.runner import ProcessRunner
 from igir_gui.updates import (
+    NODE_DOWNLOAD_URL,
     compare_versions,
     fetch_latest_version,
     npx_update_command,
+    node_runtime_status,
     read_binary_version,
 )
 
@@ -292,6 +294,11 @@ def igir_update_check(payload: UpdateRequest) -> dict[str, Any]:
     }
 
 
+@app.get("/api/igir/runtime")
+def igir_runtime() -> dict[str, str | bool | None]:
+    return node_runtime_status()
+
+
 @app.post("/api/igir/update")
 def update_igir(payload: UpdateRequest) -> dict[str, str]:
     if payload.executable.strip():
@@ -304,6 +311,16 @@ def update_igir(payload: UpdateRequest) -> dict[str, str]:
     except RuntimeError as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
     return {"status": "started"}
+
+
+@app.post("/api/igir/install-node")
+def open_node_download() -> dict[str, str]:
+    if not webbrowser.open(NODE_DOWNLOAD_URL):
+        raise HTTPException(
+            status_code=503,
+            detail=f"Impossibile aprire il browser. Visita {NODE_DOWNLOAD_URL}",
+        )
+    return {"status": "opened", "url": NODE_DOWNLOAD_URL}
 
 
 @app.get("/api/dats")

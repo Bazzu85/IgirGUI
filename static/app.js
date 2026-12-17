@@ -17,6 +17,7 @@ let source;
 let currentStatus = 'idle';
 let updateInProgress = false;
 let datDownloadRunning = false;
+let npxAvailable = null;
 
 function splitLines(value) { return value.split(/\r?\n/).map(x => x.trim()).filter(Boolean); }
 async function browsePaths(button) {
@@ -70,7 +71,9 @@ async function refreshPreview() {
     }));
     $('validation').textContent = result.warnings.some(w => w.startsWith('Anteprima:')) ? 'Comando valido · anteprima' : 'Comando pronto';
     $('validation').className = 'validation good';
-    $('runButton').disabled = currentStatus === 'running';
+    $('runButton').disabled = currentStatus === 'running' || (
+      npxAvailable === false && !$('executable').value.trim()
+    );
   } catch (error) {
     $('commandPreview').textContent = '(completa i campi richiesti)';
     $('validation').textContent = error.message;
@@ -86,7 +89,9 @@ function setStatus(status, progress, returnCode) {
   const labels = {idle:'Pronto',running:'In esecuzione',finished:'Completato',stopped:'Interrotto',error:'Errore'};
   $('runStatus').textContent = labels[status] || status;
   $('statusDetail').textContent = running ? 'Igir sta elaborando la collezione' : (returnCode === 0 ? 'Processo terminato correttamente' : status === 'error' ? 'Controlla il registro attività' : status === 'stopped' ? 'Processo arrestato' : 'Nessun processo in esecuzione');
-  $('runButton').disabled = running || $('validation').classList.contains('bad');
+  $('runButton').disabled = running || $('validation').classList.contains('bad') || (
+    npxAvailable === false && !$('executable').value.trim()
+  );
   $('stopButton').disabled = !running;
   $('progressBar').style.width = `${progress ?? 0}%`;
   $('progressText').textContent = running ? (progress ? `${progress}%` : 'In esecuzione…') : (status === 'finished' ? 'Completato' : 'La modalità Anteprima non esegue Igir.');
@@ -166,8 +171,10 @@ async function refreshProfiles() {
 }
 function updateExecutableHint() {
   const customExecutable = Boolean($('executable').value.trim());
-  $('updateIgir').disabled = customExecutable || currentStatus === 'running';
-  $('updateIgir').textContent = customExecutable ? 'Aggiornamento manuale' : 'Aggiorna Igir (npx)';
+  $('updateIgir').disabled = customExecutable || currentStatus === 'running' || npxAvailable === false;
+  $('updateIgir').textContent = customExecutable
+    ? 'Aggiornamento manuale'
+    : npxAvailable === false ? 'Installa Node.js per aggiornare' : 'Aggiorna Igir (npx)';
 }
 function loadConfig(config) {
   for (const id of fields) {
@@ -266,6 +273,16 @@ $('updateIgir').addEventListener('click', async () => {
     $('updateStatus').textContent = error.message;
     addLog('stderr',`Aggiornamento Igir: ${error.message}`);
     updateExecutableHint();
+  }
+});
+$('installNode').addEventListener('click', async () => {
+  try {
+    await request('/api/igir/install-node',{method:'POST'});
+    addLog('system','Aperta la pagina ufficiale per scaricare Node.js LTS. Dopo l’installazione chiudi e riapri Igir GUI.');
+  } catch (error) {
+    $('nodeRuntimeStatus').textContent = error.message;
+    $('nodeRuntimeStatus').className = 'validation bad';
+    addLog('stderr',`Apertura download Node.js: ${error.message}`);
   }
 });
 $('openNoIntro').addEventListener('click', async () => {
@@ -388,6 +405,26 @@ request('/api/logging').then(settings => {
   $('logLevel').value = settings.level;
   $('logFileLocation').textContent = `File: ${settings.file}`;
 }).catch(error => addLog('stderr',`Configurazione log: ${error.message}`));
+request('/api/igir/runtime').then(runtime => {
+  npxAvailable = runtime.available;
+  const status = $('nodeRuntimeStatus');
+  if (runtime.available) {
+    status.textContent = `Node.js e npx disponibili${runtime.node ? `: ${runtime.node}` : ''}`;
+    status.className = 'validation good';
+  } else {
+    status.textContent = 'Node.js/npm non rilevato: npx non è disponibile. Installa Node.js LTS o seleziona un eseguibile Igir.';
+    status.className = 'validation bad';
+  }
+  $('installNode').hidden = runtime.available;
+  updateExecutableHint();
+  refreshPreview();
+}).catch(error => {
+  npxAvailable = false;
+  $('nodeRuntimeStatus').textContent = `Impossibile verificare Node.js/npm: ${error.message}`;
+  $('nodeRuntimeStatus').className = 'validation bad';
+  updateExecutableHint();
+  refreshPreview();
+});
 request('/api/dats').then(result => {
   $('datLocation').textContent = `Cartella DATs: ${result.directory}`;
   setDatStatus(result.status);

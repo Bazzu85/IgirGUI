@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import subprocess
 from urllib.request import Request, urlopen
 
 
 REGISTRY_URL = "https://registry.npmjs.org/igir/latest"
+NODE_DOWNLOAD_URL = "https://nodejs.org/en/download"
 VERSION_PATTERN = re.compile(
     r"(?<![0-9A-Za-z])v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)(?![0-9A-Za-z.-])"
 )
@@ -83,3 +85,28 @@ def compare_versions(current: str | None, latest: str) -> bool | None:
 
 def npx_update_command() -> list[str]:
     return ["npx", "--yes", "igir@latest", "--version"]
+
+
+def node_runtime_status() -> dict[str, str | bool | None]:
+    node = shutil.which("node")
+    npx = shutil.which("npx")
+    return {
+        "available": bool(node and npx),
+        "node": node,
+        "npx": npx,
+        "downloadUrl": NODE_DOWNLOAD_URL,
+    }
+
+
+def resolve_npx() -> str:
+    runtime = node_runtime_status()
+    if not runtime["available"]:
+        raise RuntimeError(
+            "Node.js/npm non è disponibile (comando npx non trovato). "
+            f"Installa Node.js LTS da {NODE_DOWNLOAD_URL}, poi chiudi e riapri Igir GUI. "
+            "In alternativa, seleziona un eseguibile Igir nel campo Eseguibile Igir."
+        )
+    npx = runtime["npx"]
+    if not isinstance(npx, str):
+        raise RuntimeError("Il comando npx non è disponibile nel PATH.")
+    return npx

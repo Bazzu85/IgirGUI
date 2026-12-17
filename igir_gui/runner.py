@@ -11,6 +11,7 @@ import threading
 from typing import TextIO
 
 from igir_gui.logging_config import logger
+from igir_gui.updates import resolve_npx
 
 
 class ProcessRunner:
@@ -49,6 +50,8 @@ class ProcessRunner:
             subscriber.put(message)
 
     def start(self, argv: list[str]) -> None:
+        if argv and argv[0] == "npx":
+            argv = [resolve_npx(), *argv[1:]]
         with self._lock:
             if self._status == "running":
                 raise RuntimeError("È già in esecuzione un processo Igir.")

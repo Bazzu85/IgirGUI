@@ -5,7 +5,7 @@ Frontend desktop per [Igir](https://igir.io/), costruito in Python con FastAPI e
 ## Requisiti
 
 - Python 3.10 o successivo
-- Node.js/npm nel `PATH` per il fallback `npx igir@latest`, oppure un eseguibile Igir scaricato localmente
+- Node.js LTS/npm nel `PATH` per il fallback `npx igir@latest`, oppure un eseguibile Igir scaricato localmente
 - Backend di `pywebview` disponibile sul sistema (su Windows WebView2; normalmente già incluso in Windows 10/11)
 - `uv`, installabile seguendo la [guida ufficiale](https://docs.astral.sh/uv/getting-started/installation/)
 
@@ -47,6 +47,8 @@ Lo script sincronizza anche il gruppo di dipendenze `build` e crea l'eseguibile 
 I DAT vengono salvati in `DATs\` accanto al progetto avviato da sorgente o accanto all'EXE. Gli archivi vengono scaricati in modo atomico e verificati prima di essere conservati. No-Intro apre la pagina ufficiale DAT-o-MATIC: il sito richiede che l'utente legga e accetti i propri termini, quindi il download va avviato manualmente e salvato in `DATs\No-Intro`.
 
 Fonti: [DAT-o-MATIC](https://datomatic.no-intro.org/index.php?page=download&op=daily&s=64), [Redump](https://redump.info/downloads), [TOSEC](https://www.tosecdev.org/downloads/category/22-datfiles), [MAME ListXML](https://www.mamedev.org/release.html). I siti e le release sono gestiti dai rispettivi progetti e possono cambiare; la GUI segnala gli errori di rete o di formato nel registro.
+
+Se l'interfaccia segnala che `npx` non è riconosciuto, installa Node.js LTS dalla [pagina ufficiale](https://nodejs.org/en/download/) e riavvia Igir GUI (serve a ricaricare il `PATH`). In alternativa, seleziona un eseguibile Igir dal campo **Eseguibile Igir**: non sarà necessario Node.js/npm.
 
 I comandi vengono passati a `subprocess` come argomenti distinti (senza shell), mentre il testo mostrato è la forma quotata per il sistema operativo. Le opzioni sono adattate all'interfaccia CLI documentata da Igir; verificare la compatibilità con la versione installata prima di una scrittura distruttiva.
 

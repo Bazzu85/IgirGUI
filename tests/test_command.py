@@ -6,7 +6,12 @@ from unittest.mock import patch
 
 from igir_gui.command import IgirConfig, build_command
 from igir_gui.runner import ProcessRunner
-from igir_gui.updates import compare_versions, npx_update_command, read_binary_version
+from igir_gui.updates import (
+    compare_versions,
+    npx_update_command,
+    read_binary_version,
+    resolve_npx,
+)
 
 
 class CommandBuilderTests(unittest.TestCase):
@@ -65,6 +70,15 @@ class CommandBuilderTests(unittest.TestCase):
         self.assertTrue(any(item.get("line") == "stderr-ready" and item["stream"] == "stderr" for item in messages))
         runner.unsubscribe(subscriber)
 
+    @patch("igir_gui.updates.shutil.which", return_value=None)
+    def test_runner_rejects_npx_without_node_before_starting(self, _which) -> None:
+        runner = ProcessRunner()
+
+        with self.assertRaisesRegex(RuntimeError, "Installa Node.js LTS"):
+            runner.start(["npx", "igir@latest", "copy"])
+
+        self.assertEqual(runner.status["status"], "idle")
+
 
 class UpdateTests(unittest.TestCase):
     def test_comparison_handles_unknown_version_and_latest_mismatch(self) -> None:
@@ -76,6 +90,19 @@ class UpdateTests(unittest.TestCase):
 
     def test_npx_update_runs_latest_package_and_requests_version(self) -> None:
         self.assertEqual(npx_update_command(), ["npx", "--yes", "igir@latest", "--version"])
+
+    @patch("igir_gui.updates.shutil.which")
+    def test_resolve_npx_reports_missing_node_runtime(self, which) -> None:
+        which.return_value = None
+
+        with self.assertRaisesRegex(RuntimeError, "Installa Node.js LTS"):
+            resolve_npx()
+
+    @patch("igir_gui.updates.shutil.which")
+    def test_resolve_npx_uses_the_installed_command_path(self, which) -> None:
+        which.side_effect = [r"C:\Program Files\nodejs\node.exe", r"C:\Program Files\nodejs\npx.cmd"]
+
+        self.assertEqual(resolve_npx(), r"C:\Program Files\nodejs\npx.cmd")
 
     @patch("igir_gui.updates.subprocess.run")
     def test_reads_version_from_custom_binary(self, run) -> None:
