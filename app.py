@@ -225,7 +225,7 @@ def run(payload: ConfigPayload) -> dict[str, str]:
         config = to_config(payload)
         result = build_command(config)
         logger.debug("Richiesta esecuzione Igir: %s", result.display)
-        runner.start(result.argv)
+        runner.start(result.argv, show_console=True)
     except (ValueError, RuntimeError) as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
     return {"status": "started", "command": result.display}

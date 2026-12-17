@@ -1,13 +1,15 @@
 import io
-import unittest
 import json
+import os
+import subprocess
 import sys
+import tempfile
 import time
-from unittest.mock import Mock
-from unittest.mock import patch
+import unittest
+from unittest.mock import Mock, patch
 
 from igir_gui.command import IgirConfig, build_command
-from igir_gui.runner import ProcessRunner
+from igir_gui.runner import ProcessRunner, _powershell_invocation
 from igir_gui.updates import (
     compare_versions,
     npx_update_command,
@@ -32,6 +34,15 @@ class CommandBuilderTests(unittest.TestCase):
         self.assertEqual(result.argv[result.argv.index("--output") + 1], r"D:\output\{romm}")
         self.assertIn("--single", result.argv)
         self.assertTrue(result.display.startswith("npx igir@latest copy"))
+
+    @patch("app.runner.start")
+    def test_run_starts_activity_in_powershell(self, start) -> None:
+        import app
+
+        result = app.run(app.ConfigPayload(inputs=["roms"], output="out"))
+
+        self.assertEqual(result["status"], "started")
+        self.assertTrue(start.call_args.kwargs["show_console"])
 
     def test_validation_requires_dat_for_report_and_single(self) -> None:
         with self.assertRaisesRegex(ValueError, "DAT"):
@@ -72,6 +83,75 @@ class CommandBuilderTests(unittest.TestCase):
         self.assertTrue(any(item.get("line") == "stdout-ready" and item["stream"] == "stdout" for item in messages))
         self.assertTrue(any(item.get("line") == "stderr-ready" and item["stream"] == "stderr" for item in messages))
         runner.unsubscribe(subscriber)
+
+    def test_runner_tracks_progress_updates_separated_by_carriage_returns(self) -> None:
+        runner = ProcessRunner()
+        subscriber = runner.subscribe()
+        runner.start([
+            sys.executable,
+            "-c",
+            "import sys; sys.stdout.write('Elaborazione 12%\\rElaborazione 78%\\r'); sys.stdout.flush()",
+        ])
+
+        deadline = time.monotonic() + 5
+        while runner.status["status"] == "running" and time.monotonic() < deadline:
+            time.sleep(0.02)
+
+        messages = [json.loads(subscriber.get_nowait()) for _ in range(subscriber.qsize())]
+        progress = [item["progress"] for item in messages if item["type"] == "status"]
+        self.assertIn(12, progress)
+        self.assertIn(78, progress)
+        self.assertEqual(runner.status["progress"], 100)
+        runner.unsubscribe(subscriber)
+
+    @unittest.skipUnless(os.name == "nt", "PowerShell console is only available on Windows")
+    def test_powershell_invocation_streams_output_to_log_file(self) -> None:
+        descriptor, output_path = tempfile.mkstemp(suffix=".jsonl")
+        os.close(descriptor)
+        try:
+            result = subprocess.run(
+                _powershell_invocation(
+                    [
+                        sys.executable,
+                        "-c",
+                        "import sys; print(sys.argv[1]); print('Igir warning', file=sys.stderr)",
+                        "Igir 'test'",
+                    ],
+                    output_path,
+                ),
+                capture_output=True,
+                encoding="utf-8",
+                timeout=15,
+                check=False,
+            )
+
+            with open(output_path, encoding="utf-8") as output_file:
+                records = [json.loads(line) for line in output_file]
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("Igir 'test'", result.stdout)
+            self.assertIn(
+                {"stream": "stdout", "line": "Igir 'test'"},
+                records,
+            )
+            self.assertTrue(any(record["stream"] == "stderr" and "Igir warning" in record["line"] for record in records))
+        finally:
+            os.unlink(output_path)
+
+    @unittest.skipUnless(os.name == "nt", "PowerShell console is only available on Windows")
+    @patch("igir_gui.runner.subprocess.Popen")
+    def test_runner_opens_a_new_console_for_visible_activity(self, popen) -> None:
+        popen.return_value.poll.return_value = 0
+        popen.return_value.wait.return_value = 0
+
+        ProcessRunner()._run(["igir"], show_console=True)
+
+        self.assertEqual(
+            popen.call_args.kwargs["creationflags"],
+            subprocess.CREATE_NEW_CONSOLE,
+        )
+        self.assertEqual(popen.call_args.args[0][0], "powershell.exe")
+        self.assertNotIn("stdout", popen.call_args.kwargs)
 
     def test_runner_can_suppress_expected_help_output(self) -> None:
         runner = ProcessRunner()

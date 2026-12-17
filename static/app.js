@@ -96,7 +96,9 @@ function setStatus(status, progress, returnCode) {
   );
   $('stopButton').disabled = !running;
   $('progressBar').style.width = `${progress ?? 0}%`;
-  $('progressText').textContent = running ? (progress ? `${progress}%` : 'In esecuzione…') : (status === 'finished' ? 'Completato' : 'La modalità Anteprima non esegue Igir.');
+  $('progressText').textContent = running
+    ? (progress !== null && progress !== undefined ? `${progress}%` : 'In esecuzione…')
+    : (status === 'finished' ? 'Completato' : 'La modalità Anteprima non esegue Igir.');
   if (updateInProgress && !running) {
     $('updateStatus').className = status === 'finished' ? 'validation good' : 'validation bad';
     $('updateStatus').textContent = status === 'finished'
