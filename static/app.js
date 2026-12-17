@@ -229,6 +229,47 @@ function handleExecutableChange() {
     lockWorkspace('Eseguibile Igir modificato: verifica di nuovo i prerequisiti prima di continuare.');
   }
 }
+async function verifyPrerequisites() {
+  const button = $('verifyPrerequisites');
+  button.disabled = true;
+  button.textContent = 'Verifica in corso…';
+  $('prerequisiteStatus').className = 'validation';
+  $('prerequisiteStatus').textContent = $('executable').value.trim()
+    ? 'Verifica dell’eseguibile selezionato…'
+    : 'Verifica di Node.js/npm e avvio di Igir tramite npx; il primo controllo può scaricare Igir…';
+  try {
+    const result = await request('/api/igir/prerequisites',{
+      method:'POST',
+      body:JSON.stringify({executable:$('executable').value.trim()})
+    });
+    if (!result.ready) throw new Error('Prerequisiti Igir non verificati.');
+    if (result.source === 'npx') npxAvailable = true;
+    unlockWorkspace(result);
+    if (!result.remembered) {
+      const message = `Verifica riuscita, ma non è stato possibile memorizzare l’eseguibile: ${result.rememberError || 'errore di scrittura'}`;
+      $('prerequisiteStatus').textContent += ` ${message}`;
+      addLog('stderr',message);
+    }
+    addLog('system',$('prerequisiteStatus').textContent);
+    await refreshPreview();
+  } catch (error) {
+    lockWorkspace(error.message,true);
+    addLog('stderr',`Verifica prerequisiti Igir: ${error.message}`);
+  } finally {
+    button.disabled = false;
+  }
+}
+async function initializePrerequisites() {
+  $('verifyPrerequisites').disabled = true;
+  try {
+    const preferences = await request('/api/igir/preferences');
+    $('executable').value = preferences.executable;
+  } catch (error) {
+    addLog('stderr',`Preferenze prerequisiti Igir: ${error.message}`);
+  }
+  updateExecutableHint();
+  await verifyPrerequisites();
+}
 function loadConfig(config) {
   const previousExecutable = $('executable').value.trim();
   for (const id of fields) {
@@ -319,31 +360,7 @@ $('checkIgirUpdates').addEventListener('click', async () => {
     $('checkIgirUpdates').disabled = false;
   }
 });
-$('verifyPrerequisites').addEventListener('click', async () => {
-  const button = $('verifyPrerequisites');
-  button.disabled = true;
-  button.textContent = 'Verifica in corso…';
-  $('prerequisiteStatus').className = 'validation';
-  $('prerequisiteStatus').textContent = $('executable').value.trim()
-    ? 'Verifica dell’eseguibile selezionato…'
-    : 'Verifica di Node.js/npm e avvio di Igir tramite npx; il primo controllo può scaricare Igir…';
-  try {
-    const result = await request('/api/igir/prerequisites',{
-      method:'POST',
-      body:JSON.stringify({executable:$('executable').value.trim()})
-    });
-    if (!result.ready) throw new Error('Prerequisiti Igir non verificati.');
-    if (result.source === 'npx') npxAvailable = true;
-    unlockWorkspace(result);
-    addLog('system',$('prerequisiteStatus').textContent);
-    await refreshPreview();
-  } catch (error) {
-    lockWorkspace(error.message,true);
-    addLog('stderr',`Verifica prerequisiti Igir: ${error.message}`);
-  } finally {
-    button.disabled = false;
-  }
-});
+$('verifyPrerequisites').addEventListener('click', verifyPrerequisites);
 $('updateIgir').addEventListener('click', async () => {
   if ($('executable').value.trim()) return;
   if (!confirm('Scaricare/aggiornare Igir latest nella cache npx? Il comando non modifica i ROM.')) return;
@@ -530,3 +547,4 @@ connectEvents();
 refreshProfiles().catch(error=>addLog('stderr',error.message));
 request('/api/status').then(state=>setStatus(state.status,state.progress)).catch(error=>addLog('stderr',error.message));
 updateExecutableHint();
+initializePrerequisites();

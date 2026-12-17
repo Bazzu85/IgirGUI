@@ -4,3 +4,17 @@
 .logging-tools .button{padding:7px 9px}
 .logging-tools small{flex-basis:100%;font-size:9px;color:#778397;overflow-wrap:anywhere}
 .logging-note{display:block;color:#778397;font-size:9px;line-height:1.45;margin-top:8px}
+.log-panel{padding:20px;min-height:500px}
+.log-heading h3{font-size:18px}
+.log-heading small{font-size:12px}
+.log-actions select{padding:8px 10px;font-size:12px}
+.icon-button{width:30px;height:30px;font-size:16px}
+.log-output{height:410px;padding:12px;font-size:12px;line-height:1.65}
+.log-line{padding:3px 5px}
+.log-time{font-size:11px}
+.logging-tools label{font-size:12px}
+.logging-tools select{padding:8px 10px;font-size:12px}
+.logging-tools .button{padding:8px 10px}
+.logging-tools small,.logging-note{font-size:11px}
+@media(max-width:1050px){.log-output{height:360px}}
+@media(max-width:700px){.log-panel{padding:15px;min-height:0}.log-output{height:300px}}

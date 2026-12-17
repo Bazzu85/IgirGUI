@@ -73,8 +73,13 @@ class ProcessRunner:
         failed_to_start = False
         try:
             process_options: dict[str, object] = {}
+            creation_flags = 0
             if hasattr(subprocess, "CREATE_NEW_PROCESS_GROUP"):
-                process_options["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+                creation_flags |= subprocess.CREATE_NEW_PROCESS_GROUP
+            if hasattr(subprocess, "CREATE_NO_WINDOW"):
+                creation_flags |= subprocess.CREATE_NO_WINDOW
+            if creation_flags:
+                process_options["creationflags"] = creation_flags
             process = subprocess.Popen(
                 argv,
                 stdout=subprocess.PIPE,

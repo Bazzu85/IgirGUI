@@ -3,17 +3,14 @@
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 from typing import Any
 
+from igir_gui.preferences import configuration_directory
+
 
 def profile_file() -> Path:
-    if os.name == "nt":
-        base = Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming"))
-    else:
-        base = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
-    return base / "IgirGUI" / "profiles.json"
+    return configuration_directory() / "profiles.json"
 
 
 def load_profiles() -> dict[str, dict[str, Any]]:

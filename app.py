@@ -40,6 +40,7 @@ from igir_gui.logging_config import (
     logger,
     set_log_level,
 )
+from igir_gui.preferences import load_remembered_executable, save_remembered_executable
 from igir_gui.profiles import load_profiles, save_profiles
 from igir_gui.runner import ProcessRunner
 from igir_gui.updates import (
@@ -304,8 +305,20 @@ def igir_runtime() -> dict[str, str | bool | None]:
     return node_runtime_status()
 
 
+@app.get("/api/igir/preferences")
+def igir_preferences() -> dict[str, str]:
+    try:
+        return {"executable": load_remembered_executable()}
+    except OSError as error:
+        logger.exception("Impossibile leggere le preferenze Igir")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Impossibile leggere le preferenze Igir: {error}",
+        ) from error
+
+
 @app.post("/api/igir/prerequisites")
-def verify_igir_prerequisites(payload: PrerequisitePayload) -> dict[str, str | bool]:
+def verify_igir_prerequisites(payload: PrerequisitePayload) -> dict[str, str | bool | None]:
     executable = payload.executable.strip()
     try:
         version = read_binary_version(executable) if executable else read_npx_version()
@@ -320,6 +333,12 @@ def verify_igir_prerequisites(payload: PrerequisitePayload) -> dict[str, str | b
             status_code=503 if not executable else 422,
             detail=f"Impossibile verificare Igir: {error}",
         ) from error
+    remember_error: str | None = None
+    try:
+        save_remembered_executable(executable)
+    except OSError as error:
+        logger.exception("Impossibile memorizzare l'eseguibile Igir verificato")
+        remember_error = str(error)
     logger.info(
         "Prerequisiti Igir verificati: versione %s tramite %s",
         version,
@@ -329,6 +348,8 @@ def verify_igir_prerequisites(payload: PrerequisitePayload) -> dict[str, str | b
         "ready": True,
         "version": version,
         "source": "eseguibile personalizzato" if executable else "npx",
+        "remembered": remember_error is None,
+        "rememberError": remember_error,
     }
 
 

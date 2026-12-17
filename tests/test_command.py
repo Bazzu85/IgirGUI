@@ -1,7 +1,9 @@
+import io
 import unittest
 import json
 import sys
 import time
+from unittest.mock import Mock
 from unittest.mock import patch
 
 from igir_gui.command import IgirConfig, build_command
@@ -90,6 +92,21 @@ class CommandBuilderTests(unittest.TestCase):
         self.assertFalse(any(item.get("line") == "large help text" for item in messages))
         self.assertTrue(any(item.get("line") == "important error" for item in messages))
         runner.unsubscribe(subscriber)
+
+    @patch("igir_gui.runner.subprocess.Popen")
+    @patch("igir_gui.runner.subprocess.CREATE_NEW_PROCESS_GROUP", 0x00000200, create=True)
+    @patch("igir_gui.runner.subprocess.CREATE_NO_WINDOW", 0x08000000, create=True)
+    def test_runner_suppresses_windows_console_window(self, popen) -> None:
+        popen.return_value = Mock(
+            stdout=io.StringIO(),
+            stderr=io.StringIO(),
+            pid=123,
+        )
+        popen.return_value.wait.return_value = 0
+
+        ProcessRunner()._run(["igir"])
+
+        self.assertEqual(popen.call_args.kwargs["creationflags"], 0x08000200)
 
     @patch("igir_gui.updates.shutil.which", return_value=None)
     def test_runner_rejects_npx_without_node_before_starting(self, _which) -> None:
