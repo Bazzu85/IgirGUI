@@ -168,6 +168,7 @@ async function refreshProfiles() {
   select.replaceChildren(new Option('Configurazione corrente',''));
   Object.keys(profiles).sort().forEach(name => select.add(new Option(name,name)));
   if (profiles[selected]) select.value = selected;
+  $('saveProfile').disabled = !select.value;
 }
 function updateExecutableHint() {
   const customExecutable = Boolean($('executable').value.trim());
@@ -188,9 +189,12 @@ function loadConfig(config) {
   refreshPreview();
 }
 async function saveProfile(name) {
+  name = name.trim();
+  if (!name) throw new Error('Il nome del profilo non può essere vuoto.');
   await request('/api/profiles',{method:'POST',body:JSON.stringify({name,config:collectConfig()})});
   await refreshProfiles();
   $('profileSelect').value=name;
+  $('saveProfile').disabled = false;
   addLog('system',`Profilo "${name}" salvato.`);
 }
 document.addEventListener('input', refreshPreview);
@@ -345,17 +349,31 @@ $('useDatFolder').addEventListener('click', async () => {
   }
 });
 $('profileSelect').addEventListener('change', async () => {
-  if (!$('profileSelect').value) return;
+  $('saveProfile').disabled = !$('profileSelect').value;
 });
 $('loadProfile').addEventListener('click', async () => {
   const name=$('profileSelect').value;if(!name)return addLog('system','Seleziona un profilo.');
   try { const profiles=await request('/api/profiles');loadConfig(profiles[name]);addLog('system',`Profilo "${name}" caricato.`); } catch(e){addLog('stderr',e.message);}
 });
 $('saveProfile').addEventListener('click', async () => {
-  const current=$('profileSelect').value;
-  const name=prompt('Nome del profilo:',current || 'Nuovo profilo');
-  if(name===null)return;
+  const name=$('profileSelect').value;
+  if(!name)return addLog('system','Seleziona un profilo da sovrascrivere oppure usa "Salva con nome".');
   try{await saveProfile(name);}catch(e){addLog('stderr',e.message);}
+});
+$('saveProfileAs').addEventListener('click', async () => {
+  const current=$('profileSelect').value;
+  const defaultName=current ? `${current} (copia)` : 'Nuovo profilo';
+  const name=prompt('Nome del nuovo profilo:',defaultName);
+  if(name===null)return;
+  try {
+    const normalizedName=name.trim();
+    if(!normalizedName)throw new Error('Il nome del profilo non può essere vuoto.');
+    const profiles=await request('/api/profiles');
+    if(Object.hasOwn(profiles,normalizedName) && !confirm(`Il profilo "${normalizedName}" esiste già. Vuoi sovrascriverlo?`))return;
+    await saveProfile(normalizedName);
+  } catch(e) {
+    addLog('stderr',e.message);
+  }
 });
 $('duplicateProfile').addEventListener('click', async () => {
   const name=$('profileSelect').value;if(!name)return addLog('system','Seleziona un profilo da duplicare.');

@@ -40,7 +40,7 @@ Lo script sincronizza anche il gruppo di dipendenze `build` e crea l'eseguibile 
 2. Scegli le operazioni e le opzioni; l'anteprima CLI viene aggiornata automaticamente.
 3. Usa **Anteprima** per verificare la configurazione senza eseguire Igir. Il pulsante **Avvia** chiede conferma prima di lanciare il processo.
 4. Segui stdout/stderr nel registro; **Stop** invia una richiesta di terminazione al processo.
-5. Salva e riusa profili. I profili sono memorizzati in `%APPDATA%\IgirGUI\profiles.json` su Windows o `~/.config/IgirGUI/profiles.json` su Linux/macOS.
+5. Salva e riusa profili. Seleziona un profilo esistente per aggiornarlo con **Salva**; usa **Salva con nome** per crearne uno nuovo (se il nome esiste già, la GUI chiede conferma prima di sovrascriverlo). I profili sono memorizzati in `%APPDATA%\IgirGUI\profiles.json` su Windows o `~/.config/IgirGUI/profiles.json` su Linux/macOS.
 6. Nella sezione **Aggiornamenti Igir**, controlla la versione pubblicata su npm. Se usi `npx`, **Aggiorna Igir** scarica/risolve la versione `latest` e ne mostra la versione nel registro. Se hai impostato un eseguibile personalizzato, la GUI può confrontarne la versione ma l'aggiornamento del binario va eseguito manualmente secondo il metodo con cui è stato installato.
 7. Nella sezione **Scarica DAT**, Redump consente di scegliere il sistema, mentre TOSEC e MAME scaricano l'ultima release pubblica. **Usa la cartella DATs in Igir** aggiunge al comando il percorso che contiene i download.
 
