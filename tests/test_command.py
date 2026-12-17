@@ -71,6 +71,26 @@ class CommandBuilderTests(unittest.TestCase):
         self.assertTrue(any(item.get("line") == "stderr-ready" and item["stream"] == "stderr" for item in messages))
         runner.unsubscribe(subscriber)
 
+    def test_runner_can_suppress_expected_help_output(self) -> None:
+        runner = ProcessRunner()
+        subscriber = runner.subscribe()
+        runner.start([
+            sys.executable,
+            "-c",
+            "import sys; print('large help text'); print('important error', file=sys.stderr)",
+        ], quiet_stdout=True)
+
+        deadline = time.monotonic() + 5
+        while runner.status["status"] == "running" and time.monotonic() < deadline:
+            time.sleep(0.02)
+
+        messages = []
+        while not subscriber.empty():
+            messages.append(json.loads(subscriber.get_nowait()))
+        self.assertFalse(any(item.get("line") == "large help text" for item in messages))
+        self.assertTrue(any(item.get("line") == "important error" for item in messages))
+        runner.unsubscribe(subscriber)
+
     @patch("igir_gui.updates.shutil.which", return_value=None)
     def test_runner_rejects_npx_without_node_before_starting(self, _which) -> None:
         runner = ProcessRunner()
@@ -89,8 +109,8 @@ class UpdateTests(unittest.TestCase):
         self.assertFalse(compare_versions("5.9.0", "5.8.1"))
         self.assertTrue(compare_versions("5.8.1-beta.1", "5.8.1"))
 
-    def test_npx_update_runs_latest_package_and_requests_version(self) -> None:
-        self.assertEqual(npx_update_command(), ["npx", "--yes", "igir@latest", "--version"])
+    def test_npx_update_resolves_latest_package_without_dumping_cli_version_flag(self) -> None:
+        self.assertEqual(npx_update_command(), ["npx", "--yes", "igir@latest", "--help"])
 
     @patch("igir_gui.updates.shutil.which")
     def test_resolve_npx_reports_missing_node_runtime(self, which) -> None:
@@ -115,7 +135,7 @@ class UpdateTests(unittest.TestCase):
         self.assertEqual(read_npx_version(), "5.8.1")
         self.assertEqual(
             run.call_args.args[0],
-            [r"C:\Program Files\nodejs\npx.cmd", "--yes", "igir@latest", "--version"],
+            [r"C:\Program Files\nodejs\npx.cmd", "--yes", "igir@latest", "--help"],
         )
 
     @patch("igir_gui.updates.subprocess.run")
@@ -125,7 +145,18 @@ class UpdateTests(unittest.TestCase):
         run.return_value.stderr = ""
 
         self.assertEqual(read_binary_version("C:\\tools\\igir.exe"), "5.8.1")
-        self.assertEqual(run.call_args.args[0], ["C:\\tools\\igir.exe", "--version"])
+        self.assertEqual(run.call_args.args[0], ["C:\\tools\\igir.exe", "--help"])
+
+    @patch("igir_gui.updates.subprocess.run")
+    def test_version_failure_does_not_return_the_full_cli_help(self, run) -> None:
+        run.return_value.returncode = 1
+        run.return_value.stdout = "usage information\n" * 1000
+        run.return_value.stderr = "Igir arguments are not valid"
+
+        with self.assertRaisesRegex(RuntimeError, "Igir arguments are not valid") as raised:
+            read_binary_version("igir")
+
+        self.assertLess(len(str(raised.exception)), 300)
 
 
 if __name__ == "__main__":

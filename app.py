@@ -340,9 +340,14 @@ def update_igir(payload: UpdateRequest) -> dict[str, str]:
             detail="L'eseguibile personalizzato va aggiornato manualmente. Cancella il percorso per aggiornare la versione gestita da npx.",
         )
     try:
-        runner.start(npx_update_command())
+        runner.start(npx_update_command(), quiet_stdout=True)
     except RuntimeError as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
+    runner.publish(
+        "log",
+        stream="system",
+        line="Igir latest è stato scaricato/verificato tramite npx; il testo della guida CLI è stato omesso.",
+    )
     return {"status": "started"}
 
 

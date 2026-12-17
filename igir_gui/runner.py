@@ -49,7 +49,7 @@ class ProcessRunner:
         for subscriber in subscribers:
             subscriber.put(message)
 
-    def start(self, argv: list[str]) -> None:
+    def start(self, argv: list[str], *, quiet_stdout: bool = False) -> None:
         if argv and argv[0] == "npx":
             argv = [resolve_npx(), *argv[1:]]
         with self._lock:
@@ -61,9 +61,14 @@ class ProcessRunner:
         logger.info("Avvio processo Igir")
         logger.debug("Argomenti processo Igir: %r", argv)
         self.publish("status", **self.status)
-        threading.Thread(target=self._run, args=(argv,), daemon=True, name="igir-process").start()
+        threading.Thread(
+            target=self._run,
+            args=(argv, quiet_stdout),
+            daemon=True,
+            name="igir-process",
+        ).start()
 
-    def _run(self, argv: list[str]) -> None:
+    def _run(self, argv: list[str], quiet_stdout: bool = False) -> None:
         return_code: int | None = None
         failed_to_start = False
         try:
@@ -89,6 +94,8 @@ class ProcessRunner:
                 with pipe:
                     for line in pipe:
                         text = line.rstrip("\r\n")
+                        if quiet_stdout and stream == "stdout":
+                            continue
                         percent = re.search(r"(?<!\d)(\d{1,3})%", text)
                         if percent:
                             with self._lock:

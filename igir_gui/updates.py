@@ -37,9 +37,19 @@ def _read_version_command(command: list[str], timeout: float) -> str:
         check=False,
         shell=False,
     )
-    output = "\n".join(part for part in (result.stdout, result.stderr) if part).strip()
     if result.returncode != 0:
-        raise RuntimeError(output or f"Igir ha restituito il codice {result.returncode}.")
+        detail = next(
+            (line.strip() for line in result.stderr.splitlines() if line.strip()),
+            "",
+        )
+        if not detail:
+            detail = next(
+                (line.strip() for line in result.stdout.splitlines() if line.strip()),
+                "",
+            )
+        suffix = f": {detail[:240]}" if detail else ""
+        raise RuntimeError(f"Igir ha restituito il codice {result.returncode}{suffix}.")
+    output = "\n".join(part for part in (result.stdout, result.stderr) if part).strip()
     match = VERSION_PATTERN.search(output)
     if not match:
         raise ValueError("Non è stato possibile riconoscere la versione nell'output di Igir.")
@@ -47,7 +57,7 @@ def _read_version_command(command: list[str], timeout: float) -> str:
 
 
 def read_binary_version(executable: str, timeout: float = 10) -> str:
-    return _read_version_command([executable, "--version"], timeout)
+    return _read_version_command([executable, "--help"], timeout)
 
 
 def compare_versions(current: str | None, latest: str) -> bool | None:
@@ -88,7 +98,7 @@ def compare_versions(current: str | None, latest: str) -> bool | None:
 
 
 def npx_update_command() -> list[str]:
-    return ["npx", "--yes", "igir@latest", "--version"]
+    return ["npx", "--yes", "igir@latest", "--help"]
 
 
 def node_runtime_status() -> dict[str, str | bool | None]:
@@ -118,6 +128,6 @@ def resolve_npx() -> str:
 
 def read_npx_version(timeout: float = 180) -> str:
     return _read_version_command(
-        [resolve_npx(), "--yes", "igir@latest", "--version"],
+        [resolve_npx(), "--yes", "igir@latest", "--help"],
         timeout,
     )

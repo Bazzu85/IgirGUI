@@ -36,7 +36,7 @@ Lo script sincronizza anche il gruppo di dipendenze `build` e crea l'eseguibile 
 
 ## Uso
 
-All'avvio, seleziona un eseguibile Igir oppure lascia vuoto il campo per usare `npx`, quindi premi **Verifica prerequisiti**. La verifica esegue Igir con `--version`; solo se riesce si sbloccano configurazione e profili. Con `npx`, il primo controllo può scaricare la versione corrente e richiede una connessione internet.
+All'avvio, seleziona un eseguibile Igir oppure lascia vuoto il campo per usare `npx`, quindi premi **Verifica prerequisiti**. La verifica esegue Igir con `--help` (Igir mostra la versione nel banner e non supporta `--version`); solo se il comando termina correttamente si sbloccano configurazione e profili. Con `npx`, il primo controllo può scaricare la versione corrente e richiede una connessione internet.
 
 1. Inserisci input ROM e, quando richiesto dai comandi, i DAT e la directory di output. Nella finestra desktop puoi usare **Sfoglia** per selezionare cartelle o file dal filesystem; le selezioni multiple si aggiungono ai percorsi già inseriti.
 2. Scegli le operazioni e le opzioni; l'anteprima CLI viene aggiornata automaticamente.
