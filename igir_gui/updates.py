@@ -26,9 +26,9 @@ def fetch_latest_version(timeout: float = 10) -> str:
     return version
 
 
-def read_binary_version(executable: str, timeout: float = 10) -> str:
+def _read_version_command(command: list[str], timeout: float) -> str:
     result = subprocess.run(
-        [executable, "--version"],
+        command,
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -44,6 +44,10 @@ def read_binary_version(executable: str, timeout: float = 10) -> str:
     if not match:
         raise ValueError("Non è stato possibile riconoscere la versione nell'output di Igir.")
     return match.group(1)
+
+
+def read_binary_version(executable: str, timeout: float = 10) -> str:
+    return _read_version_command([executable, "--version"], timeout)
 
 
 def compare_versions(current: str | None, latest: str) -> bool | None:
@@ -110,3 +114,10 @@ def resolve_npx() -> str:
     if not isinstance(npx, str):
         raise RuntimeError("Il comando npx non è disponibile nel PATH.")
     return npx
+
+
+def read_npx_version(timeout: float = 180) -> str:
+    return _read_version_command(
+        [resolve_npx(), "--yes", "igir@latest", "--version"],
+        timeout,
+    )

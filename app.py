@@ -49,6 +49,7 @@ from igir_gui.updates import (
     npx_update_command,
     node_runtime_status,
     read_binary_version,
+    read_npx_version,
 )
 
 
@@ -115,6 +116,10 @@ class ProfilePayload(BaseModel):
 
 
 class UpdateRequest(BaseModel):
+    executable: str = ""
+
+
+class PrerequisitePayload(BaseModel):
     executable: str = ""
 
 
@@ -297,6 +302,34 @@ def igir_update_check(payload: UpdateRequest) -> dict[str, Any]:
 @app.get("/api/igir/runtime")
 def igir_runtime() -> dict[str, str | bool | None]:
     return node_runtime_status()
+
+
+@app.post("/api/igir/prerequisites")
+def verify_igir_prerequisites(payload: PrerequisitePayload) -> dict[str, str | bool]:
+    executable = payload.executable.strip()
+    try:
+        version = read_binary_version(executable) if executable else read_npx_version()
+    except subprocess.TimeoutExpired as error:
+        raise HTTPException(
+            status_code=504,
+            detail="La verifica di Igir ha superato il limite di tempo. Controlla la rete e riprova.",
+        ) from error
+    except (OSError, subprocess.SubprocessError, RuntimeError, ValueError) as error:
+        logger.exception("Verifica prerequisiti Igir non riuscita")
+        raise HTTPException(
+            status_code=503 if not executable else 422,
+            detail=f"Impossibile verificare Igir: {error}",
+        ) from error
+    logger.info(
+        "Prerequisiti Igir verificati: versione %s tramite %s",
+        version,
+        "eseguibile personalizzato" if executable else "npx",
+    )
+    return {
+        "ready": True,
+        "version": version,
+        "source": "eseguibile personalizzato" if executable else "npx",
+    }
 
 
 @app.post("/api/igir/update")

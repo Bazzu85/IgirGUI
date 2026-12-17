@@ -10,6 +10,7 @@ from igir_gui.updates import (
     compare_versions,
     npx_update_command,
     read_binary_version,
+    read_npx_version,
     resolve_npx,
 )
 
@@ -103,6 +104,19 @@ class UpdateTests(unittest.TestCase):
         which.side_effect = [r"C:\Program Files\nodejs\node.exe", r"C:\Program Files\nodejs\npx.cmd"]
 
         self.assertEqual(resolve_npx(), r"C:\Program Files\nodejs\npx.cmd")
+
+    @patch("igir_gui.updates.resolve_npx", return_value=r"C:\Program Files\nodejs\npx.cmd")
+    @patch("igir_gui.updates.subprocess.run")
+    def test_reads_igir_version_through_npx(self, run, _resolve) -> None:
+        run.return_value.returncode = 0
+        run.return_value.stdout = "Igir v5.8.1\n"
+        run.return_value.stderr = ""
+
+        self.assertEqual(read_npx_version(), "5.8.1")
+        self.assertEqual(
+            run.call_args.args[0],
+            [r"C:\Program Files\nodejs\npx.cmd", "--yes", "igir@latest", "--version"],
+        )
 
     @patch("igir_gui.updates.subprocess.run")
     def test_reads_version_from_custom_binary(self, run) -> None:

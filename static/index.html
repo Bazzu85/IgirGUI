@@ -7,6 +7,7 @@
   <link rel="icon" type="image/svg+xml" href="/static/igir-gui.svg">
   <link rel="stylesheet" href="/static/style.css">
   <link rel="stylesheet" href="/static/browse.css">
+  <link rel="stylesheet" href="/static/prerequisites.css">
   <link rel="stylesheet" href="/static/updates.css">
   <link rel="stylesheet" href="/static/logging.css">
   <link rel="stylesheet" href="/static/dats.css">
@@ -14,7 +15,7 @@
 <body>
   <header class="topbar">
     <div class="brand"><div class="brand-mark">I</div><div><h1>Igir GUI</h1><p>ROM collection manager</p></div></div>
-    <div class="profile-tools">
+    <div id="profileTools" class="profile-tools" inert aria-disabled="true">
       <label for="profileSelect">Profilo</label><select id="profileSelect"><option value="">Configurazione corrente</option></select>
       <button id="loadProfile" class="button subtle">Carica</button><button id="saveProfile" class="button subtle" disabled>Salva</button>
       <button id="saveProfileAs" class="button subtle">Salva con nome</button>
@@ -26,6 +27,28 @@
       <div><span class="eyebrow">WORKFLOW ROM</span><h2>Organizza la tua collezione.</h2><p>Configura Igir, controlla il comando generato e avvialo in sicurezza.</p></div>
       <div class="status-card"><span id="statusDot" class="status-dot"></span><div><strong id="runStatus">Pronto</strong><small id="statusDetail">Nessun processo in esecuzione</small></div></div>
     </section>
+    <section class="panel prerequisites-panel">
+      <div class="section-heading"><span class="step">00</span><div><h3>Verifica i prerequisiti</h3><p>Controlla che Igir sia avviabile prima di configurare le operazioni.</p></div></div>
+      <div class="prerequisite-controls">
+        <div class="field">
+          <label for="executable">Eseguibile Igir (facoltativo)</label>
+          <div class="field-control">
+            <input id="executable" placeholder="Vuoto = usa npx igir@latest">
+            <button type="button" class="button subtle browse-button" data-browse-target="executable" data-browse-mode="executable">Sfoglia…</button>
+          </div>
+          <small>Se lasci vuoto, verranno verificati Node.js, npm e l’avvio di Igir tramite npx. Con un eseguibile selezionato, verrà verificato quel file.</small>
+        </div>
+        <div class="prerequisite-runtime">
+          <div id="nodeRuntimeStatus" class="validation">Controllo disponibilità Node.js/npm…</div>
+          <button id="installNode" class="button subtle" hidden>Scarica Node.js LTS</button>
+        </div>
+      </div>
+      <div class="prerequisite-actions">
+        <button id="verifyPrerequisites" class="button primary">Verifica prerequisiti</button>
+        <div id="prerequisiteStatus" class="validation" role="status" aria-live="polite">La configurazione e i profili si sbloccheranno dopo una verifica riuscita.</div>
+      </div>
+    </section>
+    <div id="workspace" class="workspace locked" inert aria-disabled="true">
     <div class="layout">
       <div class="main-column">
         <section class="panel">
@@ -57,13 +80,6 @@
               <div class="field-control">
                 <input id="output" placeholder="D:\ROMs\{romm}">
                 <button type="button" class="button subtle browse-button" data-browse-target="output" data-browse-mode="folder">Sfoglia…</button>
-              </div>
-            </div>
-            <div class="field">
-              <label for="executable">Eseguibile Igir</label>
-              <div class="field-control">
-                <input id="executable" placeholder="Vuoto = npx igir@latest">
-                <button type="button" class="button subtle browse-button" data-browse-target="executable" data-browse-mode="executable">Sfoglia…</button>
               </div>
             </div>
             <div class="field full"><span class="field-label">Token rapidi</span><div class="token-row">
@@ -198,10 +214,6 @@
         </section>
         <section class="panel update-panel">
           <div class="section-heading"><span class="step">07</span><div><h3>Aggiornamenti Igir</h3><p>Confronta la release npm e aggiorna la versione gestita da npx.</p></div></div>
-          <div id="nodeRuntimeStatus" class="validation">Verifica disponibilità Node.js/npm…</div>
-          <div class="button-row">
-            <button id="installNode" class="button subtle">Scarica Node.js LTS</button>
-          </div>
           <div id="updateStatus" class="validation">Controlla la versione pubblicata su npm.</div>
           <div class="button-row">
             <button id="checkIgirUpdates" class="button subtle">Controlla aggiornamenti</button>
@@ -232,6 +244,7 @@
           <small class="logging-note">DEBUG registra anche output e argomenti Igir (inclusi i percorsi selezionati). Il bundle esporta i log correnti e ruotati.</small>
         </section>
       </aside>
+    </div>
     </div>
     <footer>Igir è un tool CLI separato. Per l’avvio via npx è necessario Node.js installato.</footer>
   </main>

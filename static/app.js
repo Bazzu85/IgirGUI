@@ -18,6 +18,8 @@ let currentStatus = 'idle';
 let updateInProgress = false;
 let datDownloadRunning = false;
 let npxAvailable = null;
+let prerequisitesVerified = false;
+let verifiedExecutable = null;
 
 function splitLines(value) { return value.split(/\r?\n/).map(x => x.trim()).filter(Boolean); }
 async function browsePaths(button) {
@@ -71,7 +73,7 @@ async function refreshPreview() {
     }));
     $('validation').textContent = result.warnings.some(w => w.startsWith('Anteprima:')) ? 'Comando valido · anteprima' : 'Comando pronto';
     $('validation').className = 'validation good';
-    $('runButton').disabled = currentStatus === 'running' || (
+    $('runButton').disabled = !prerequisitesVerified || currentStatus === 'running' || (
       npxAvailable === false && !$('executable').value.trim()
     );
   } catch (error) {
@@ -89,7 +91,7 @@ function setStatus(status, progress, returnCode) {
   const labels = {idle:'Pronto',running:'In esecuzione',finished:'Completato',stopped:'Interrotto',error:'Errore'};
   $('runStatus').textContent = labels[status] || status;
   $('statusDetail').textContent = running ? 'Igir sta elaborando la collezione' : (returnCode === 0 ? 'Processo terminato correttamente' : status === 'error' ? 'Controlla il registro attività' : status === 'stopped' ? 'Processo arrestato' : 'Nessun processo in esecuzione');
-  $('runButton').disabled = running || $('validation').classList.contains('bad') || (
+  $('runButton').disabled = !prerequisitesVerified || running || $('validation').classList.contains('bad') || (
     npxAvailable === false && !$('executable').value.trim()
   );
   $('stopButton').disabled = !running;
@@ -176,8 +178,59 @@ function updateExecutableHint() {
   $('updateIgir').textContent = customExecutable
     ? 'Aggiornamento manuale'
     : npxAvailable === false ? 'Installa Node.js per aggiornare' : 'Aggiorna Igir (npx)';
+  const runtimeStatus = $('nodeRuntimeStatus');
+  if (customExecutable) {
+    runtimeStatus.textContent = 'Eseguibile personalizzato selezionato: Node.js/npm non è necessario.';
+    runtimeStatus.className = 'validation good';
+    $('installNode').hidden = true;
+  } else if (npxAvailable === true) {
+    runtimeStatus.textContent = 'Node.js e npx disponibili.';
+    runtimeStatus.className = 'validation good';
+    $('installNode').hidden = true;
+  } else if (npxAvailable === false) {
+    runtimeStatus.textContent = 'Node.js/npm non rilevato: npx non è disponibile.';
+    runtimeStatus.className = 'validation bad';
+    $('installNode').hidden = false;
+  } else {
+    runtimeStatus.textContent = 'Controllo disponibilità Node.js/npm…';
+    runtimeStatus.className = 'validation';
+    $('installNode').hidden = true;
+  }
+}
+function lockWorkspace(message, isError = false) {
+  prerequisitesVerified = false;
+  verifiedExecutable = null;
+  $('workspace').setAttribute('inert','');
+  $('workspace').classList.add('locked');
+  $('workspace').setAttribute('aria-disabled','true');
+  $('profileTools').setAttribute('inert','');
+  $('profileTools').setAttribute('aria-disabled','true');
+  $('prerequisiteStatus').textContent = message;
+  $('prerequisiteStatus').className = `validation ${isError ? 'bad' : ''}`;
+  $('verifyPrerequisites').textContent = 'Verifica prerequisiti';
+  $('runButton').disabled = true;
+}
+function unlockWorkspace(result) {
+  prerequisitesVerified = true;
+  verifiedExecutable = $('executable').value.trim();
+  $('workspace').removeAttribute('inert');
+  $('workspace').classList.remove('locked');
+  $('workspace').setAttribute('aria-disabled','false');
+  $('profileTools').removeAttribute('inert');
+  $('profileTools').setAttribute('aria-disabled','false');
+  $('prerequisiteStatus').textContent = `Igir ${result.version} verificato tramite ${result.source}. Puoi procedere con la configurazione.`;
+  $('prerequisiteStatus').className = 'validation good';
+  $('verifyPrerequisites').textContent = 'Verifica di nuovo';
+  updateExecutableHint();
+}
+function handleExecutableChange() {
+  updateExecutableHint();
+  if (prerequisitesVerified && $('executable').value.trim() !== verifiedExecutable) {
+    lockWorkspace('Eseguibile Igir modificato: verifica di nuovo i prerequisiti prima di continuare.');
+  }
 }
 function loadConfig(config) {
+  const previousExecutable = $('executable').value.trim();
   for (const id of fields) {
     const el = $(id);
     if (boolFields.has(id)) el.checked = Boolean(config[id]);
@@ -186,6 +239,9 @@ function loadConfig(config) {
   }
   const commands = new Set(config.commands || ['copy']);
   document.querySelectorAll('input[name="command"]').forEach(el => {el.checked = commands.has(el.value);});
+  if ($('executable').value.trim() !== previousExecutable && prerequisitesVerified) {
+    lockWorkspace('Il profilo ha cambiato eseguibile Igir: verifica di nuovo i prerequisiti prima di continuare.');
+  }
   refreshPreview();
 }
 async function saveProfile(name) {
@@ -199,7 +255,7 @@ async function saveProfile(name) {
 }
 document.addEventListener('input', refreshPreview);
 document.addEventListener('change', refreshPreview);
-$('executable').addEventListener('input', updateExecutableHint);
+$('executable').addEventListener('input', handleExecutableChange);
 document.querySelectorAll('.token').forEach(button => button.addEventListener('click', () => {
   const output = $('output');
   output.value += button.dataset.token;
@@ -222,6 +278,7 @@ $('previewButton').addEventListener('click', async () => {
   $('progressText').textContent='Anteprima generata: nessun comando è stato eseguito.';
 });
 $('runButton').addEventListener('click', async () => {
+  if (!prerequisitesVerified) return;
   if (!confirm('Avviare il comando Igir mostrato nell’anteprima? Le operazioni move e overwrite possono modificare file.')) return;
   try {
     await request('/api/run',{method:'POST',body:JSON.stringify(collectConfig())});
@@ -260,6 +317,31 @@ $('checkIgirUpdates').addEventListener('click', async () => {
     addLog('stderr',`Controllo aggiornamenti Igir: ${error.message}`);
   } finally {
     $('checkIgirUpdates').disabled = false;
+  }
+});
+$('verifyPrerequisites').addEventListener('click', async () => {
+  const button = $('verifyPrerequisites');
+  button.disabled = true;
+  button.textContent = 'Verifica in corso…';
+  $('prerequisiteStatus').className = 'validation';
+  $('prerequisiteStatus').textContent = $('executable').value.trim()
+    ? 'Verifica dell’eseguibile selezionato…'
+    : 'Verifica di Node.js/npm e avvio di Igir tramite npx; il primo controllo può scaricare Igir…';
+  try {
+    const result = await request('/api/igir/prerequisites',{
+      method:'POST',
+      body:JSON.stringify({executable:$('executable').value.trim()})
+    });
+    if (!result.ready) throw new Error('Prerequisiti Igir non verificati.');
+    if (result.source === 'npx') npxAvailable = true;
+    unlockWorkspace(result);
+    addLog('system',$('prerequisiteStatus').textContent);
+    await refreshPreview();
+  } catch (error) {
+    lockWorkspace(error.message,true);
+    addLog('stderr',`Verifica prerequisiti Igir: ${error.message}`);
+  } finally {
+    button.disabled = false;
   }
 });
 $('updateIgir').addEventListener('click', async () => {
@@ -425,22 +507,14 @@ request('/api/logging').then(settings => {
 }).catch(error => addLog('stderr',`Configurazione log: ${error.message}`));
 request('/api/igir/runtime').then(runtime => {
   npxAvailable = runtime.available;
-  const status = $('nodeRuntimeStatus');
-  if (runtime.available) {
-    status.textContent = `Node.js e npx disponibili${runtime.node ? `: ${runtime.node}` : ''}`;
-    status.className = 'validation good';
-  } else {
-    status.textContent = 'Node.js/npm non rilevato: npx non è disponibile. Installa Node.js LTS o seleziona un eseguibile Igir.';
-    status.className = 'validation bad';
-  }
-  $('installNode').hidden = runtime.available;
   updateExecutableHint();
   refreshPreview();
 }).catch(error => {
   npxAvailable = false;
-  $('nodeRuntimeStatus').textContent = `Impossibile verificare Node.js/npm: ${error.message}`;
-  $('nodeRuntimeStatus').className = 'validation bad';
   updateExecutableHint();
+  if (!$('executable').value.trim()) {
+    $('nodeRuntimeStatus').textContent = `Impossibile verificare Node.js/npm: ${error.message}`;
+  }
   refreshPreview();
 });
 request('/api/dats').then(result => {
