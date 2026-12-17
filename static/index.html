@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/static/style.css">
   <link rel="stylesheet" href="/static/updates.css">
   <link rel="stylesheet" href="/static/logging.css">
+  <link rel="stylesheet" href="/static/dats.css">
 </head>
 <body>
   <header class="topbar">
@@ -108,8 +109,41 @@
             </div>
           </div>
         </details>
+        <section class="panel dat-panel">
+          <div class="section-heading"><span class="step">06</span><div><h3>Scarica DAT</h3><p>Release ufficiali per No-Intro, Redump, TOSEC e MAME.</p></div></div>
+          <div id="datLocation" class="dat-location">Cartella DAT: caricamento…</div>
+          <div class="dat-status-row">
+            <div id="datStatus" class="validation">Pronto per scaricare.</div>
+            <button id="stopDatDownload" class="button stop" disabled>Annulla</button>
+          </div>
+          <div class="progress-track dat-progress"><div id="datProgressBar"></div></div>
+          <div class="dat-grid">
+            <article class="dat-source">
+              <div><h4>No-Intro</h4><p>Il sito richiede di leggere e accettare i termini prima del download. Scarica il DAT P/C XML e salvalo nella cartella indicata.</p></div>
+              <button id="openNoIntro" class="button subtle">Apri DAT-o-MATIC</button>
+            </article>
+            <article class="dat-source">
+              <div><h4>Redump</h4><p>Scarica il DAT aggiornato del sistema selezionato.</p></div>
+              <label class="field">Sistema <select id="redumpSystem"><option value="">Caricamento sistemi…</option></select></label>
+              <button id="downloadRedump" class="button subtle" disabled>Scarica DAT Redump</button>
+            </article>
+            <article class="dat-source">
+              <div><h4>TOSEC</h4><p>Scarica il pacchetto completo dell’ultima release DAT pubblica.</p></div>
+              <button data-dat-download="tosec" class="button subtle">Scarica TOSEC</button>
+            </article>
+            <article class="dat-source">
+              <div><h4>MAME</h4><p>Scarica il ListXML ufficiale dell’ultima release, compatibile con Igir.</p></div>
+              <button data-dat-download="mame" class="button subtle">Scarica MAME ListXML</button>
+            </article>
+          </div>
+          <div class="button-row">
+            <button id="refreshRedump" class="button subtle">Aggiorna elenco sistemi Redump</button>
+            <button id="useDatFolder" class="button primary">Usa la cartella DATs in Igir</button>
+          </div>
+          <small id="datHelp" class="dat-help">I download automatici sono verificati e salvati in sottocartelle DATs accanto al programma. No-Intro resta manuale perché DAT-o-MATIC richiede l’accettazione dei termini.</small>
+        </section>
         <section class="panel update-panel">
-          <div class="section-heading"><span class="step">06</span><div><h3>Aggiornamenti Igir</h3><p>Confronta la release npm e aggiorna la versione gestita da npx.</p></div></div>
+          <div class="section-heading"><span class="step">07</span><div><h3>Aggiornamenti Igir</h3><p>Confronta la release npm e aggiorna la versione gestita da npx.</p></div></div>
           <div id="updateStatus" class="validation">Controlla la versione pubblicata su npm.</div>
           <div class="button-row">
             <button id="checkIgirUpdates" class="button subtle">Controlla aggiornamenti</button>

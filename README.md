@@ -42,6 +42,11 @@ Lo script sincronizza anche il gruppo di dipendenze `build` e crea l'eseguibile 
 4. Segui stdout/stderr nel registro; **Stop** invia una richiesta di terminazione al processo.
 5. Salva e riusa profili. I profili sono memorizzati in `%APPDATA%\IgirGUI\profiles.json` su Windows o `~/.config/IgirGUI/profiles.json` su Linux/macOS.
 6. Nella sezione **Aggiornamenti Igir**, controlla la versione pubblicata su npm. Se usi `npx`, **Aggiorna Igir** scarica/risolve la versione `latest` e ne mostra la versione nel registro. Se hai impostato un eseguibile personalizzato, la GUI può confrontarne la versione ma l'aggiornamento del binario va eseguito manualmente secondo il metodo con cui è stato installato.
+7. Nella sezione **Scarica DAT**, Redump consente di scegliere il sistema, mentre TOSEC e MAME scaricano l'ultima release pubblica. **Usa la cartella DATs in Igir** aggiunge al comando il percorso che contiene i download.
+
+I DAT vengono salvati in `DATs\` accanto al progetto avviato da sorgente o accanto all'EXE. Gli archivi vengono scaricati in modo atomico e verificati prima di essere conservati. No-Intro apre la pagina ufficiale DAT-o-MATIC: il sito richiede che l'utente legga e accetti i propri termini, quindi il download va avviato manualmente e salvato in `DATs\No-Intro`.
+
+Fonti: [DAT-o-MATIC](https://datomatic.no-intro.org/index.php?page=download&op=daily&s=64), [Redump](https://redump.info/downloads), [TOSEC](https://www.tosecdev.org/downloads/category/22-datfiles), [MAME ListXML](https://www.mamedev.org/release.html). I siti e le release sono gestiti dai rispettivi progetti e possono cambiare; la GUI segnala gli errori di rete o di formato nel registro.
 
 I comandi vengono passati a `subprocess` come argomenti distinti (senza shell), mentre il testo mostrato è la forma quotata per il sistema operativo. Le opzioni sono adattate all'interfaccia CLI documentata da Igir; verificare la compatibilità con la versione installata prima di una scrittura distruttiva.
 
@@ -59,6 +64,7 @@ Le dipendenze e i vincoli del progetto sono definiti in `pyproject.toml`; `uv.lo
 
 - `app.py`: avvio finestra e API FastAPI locale
 - `igir_gui/command.py`: configurazione tipizzata e builder argv
+- `igir_gui/dats.py`: cataloghi e download verificati delle release DAT pubbliche
 - `igir_gui/updates.py`: controllo versione npm e aggiornamento della versione npx
 - `igir_gui/logging_config.py`: log rotanti e livelli configurabili
 - `igir_gui/profiles.py`: persistenza JSON dei profili

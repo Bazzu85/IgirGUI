@@ -10,6 +10,7 @@ import queue
 import socket
 import threading
 import time
+import webbrowser
 import zipfile
 from contextlib import asynccontextmanager
 import subprocess
@@ -25,10 +26,16 @@ from pydantic import BaseModel, Field, ValidationError
 from starlette.middleware.base import RequestResponseEndpoint
 
 from igir_gui.command import CommandName, IgirConfig, build_command
+from igir_gui.dats import (
+    NO_INTRO_DAILY_URL,
+    DatDownloadManager,
+    get_redump_systems,
+)
 from igir_gui.logging_config import (
     LOG_DIR,
     LOG_FILE,
     LOG_LEVELS,
+    application_directory,
     get_log_level,
     logger,
     set_log_level,
@@ -47,6 +54,8 @@ ROOT = Path(getattr(sys, "_MEIPASS")) if getattr(sys, "frozen", False) else Path
 STATIC = ROOT / "static"
 ICON = ROOT / "resources" / "igir-gui.ico"
 runner = ProcessRunner()
+dat_downloads = DatDownloadManager(application_directory() / "DATs", runner.publish)
+SERVER_START_TIMEOUT = 30
 
 
 class ConfigPayload(BaseModel):
@@ -111,6 +120,11 @@ class LogLevelPayload(BaseModel):
     level: Literal["DEBUG", "INFO", "WARNING", "ERROR"]
 
 
+class DatDownloadPayload(BaseModel):
+    provider: Literal["tosec", "mame", "redump"]
+    system: str = ""
+
+
 def to_config(payload: ConfigPayload) -> IgirConfig:
     try:
         return IgirConfig(**payload.model_dump())
@@ -121,6 +135,7 @@ def to_config(payload: ConfigPayload) -> IgirConfig:
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     yield
+    dat_downloads.shutdown()
     runner.shutdown()
 
 
@@ -263,6 +278,83 @@ def update_igir(payload: UpdateRequest) -> dict[str, str]:
     return {"status": "started"}
 
 
+@app.get("/api/dats")
+def dat_sources() -> dict[str, Any]:
+    directory = dat_downloads.destination
+    return {
+        "directory": str(directory),
+        "providers": [
+            {
+                "id": "no-intro",
+                "name": "No-Intro",
+                "mode": "manual",
+                "directory": str(directory / "No-Intro"),
+                "url": NO_INTRO_DAILY_URL,
+            },
+            {
+                "id": "redump",
+                "name": "Redump",
+                "mode": "automatic",
+                "directory": str(directory / "Redump"),
+                "url": "https://redump.info/downloads",
+            },
+            {
+                "id": "tosec",
+                "name": "TOSEC",
+                "mode": "automatic",
+                "directory": str(directory / "TOSEC"),
+                "url": "https://www.tosecdev.org/downloads/category/22-datfiles",
+            },
+            {
+                "id": "mame",
+                "name": "MAME",
+                "mode": "automatic",
+                "directory": str(directory / "MAME"),
+                "url": "https://www.mamedev.org/release.html",
+            },
+        ],
+        "status": dat_downloads.status,
+    }
+
+
+@app.get("/api/dats/redump-systems")
+def redump_systems() -> dict[str, list[dict[str, str]]]:
+    try:
+        return {"systems": get_redump_systems()}
+    except (OSError, ValueError, RuntimeError) as error:
+        logger.exception("Impossibile caricare il catalogo DAT Redump")
+        raise HTTPException(
+            status_code=502,
+            detail=f"Impossibile caricare il catalogo Redump: {error}",
+        ) from error
+
+
+@app.post("/api/dats/download")
+def download_dat(payload: DatDownloadPayload) -> dict[str, object]:
+    try:
+        dat_downloads.start(payload.provider, payload.system)
+    except (ValueError, RuntimeError) as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+    return {"status": "started", **dat_downloads.status}
+
+
+@app.post("/api/dats/stop")
+def stop_dat_download() -> dict[str, object]:
+    dat_downloads.stop()
+    return dat_downloads.status
+
+
+@app.post("/api/dats/open-no-intro")
+def open_no_intro() -> dict[str, str]:
+    if not webbrowser.open(NO_INTRO_DAILY_URL):
+        raise HTTPException(
+            status_code=503,
+            detail="Impossibile aprire il browser per DAT-o-MATIC.",
+        )
+    logger.info("Aperta la pagina ufficiale DAT-o-MATIC per il download manuale")
+    return {"status": "opened", "url": NO_INTRO_DAILY_URL}
+
+
 @app.get("/api/events")
 async def events() -> StreamingResponse:
     subscriber = runner.subscribe()
@@ -338,20 +430,40 @@ def main() -> None:
     port = _free_port()
     config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning")
     server = uvicorn.Server(config)
-    thread = threading.Thread(target=server.run, daemon=True, name="igir-gui-server")
+    server_errors: list[Exception] = []
+
+    def run_server() -> None:
+        try:
+            server.run()
+        except Exception as error:
+            server_errors.append(error)
+            logger.exception("Errore durante l'avvio del server locale")
+
+    thread = threading.Thread(target=run_server, daemon=True, name="igir-gui-server")
     thread.start()
     url = f"http://127.0.0.1:{port}/"
-    for _ in range(100):
-        if server.started:
-            break
+    startup_deadline = time.monotonic() + SERVER_START_TIMEOUT
+    while not server.started:
         if not thread.is_alive():
-            logger.critical("Il server locale non è riuscito ad avviarsi.")
-            raise RuntimeError("Il server locale non è riuscito ad avviarsi.")
+            server.should_exit = True
+            thread.join(timeout=5)
+            if server_errors:
+                error = server_errors[0]
+                raise RuntimeError(f"Il server locale non è riuscito ad avviarsi: {error}") from error
+            logger.critical("Il server locale si è chiuso prima di diventare pronto.")
+            raise RuntimeError("Il server locale si è chiuso prima di diventare pronto.")
+        if time.monotonic() >= startup_deadline:
+            server.should_exit = True
+            thread.join(timeout=5)
+            logger.critical(
+                "Timeout dopo %d secondi durante l'avvio del server locale.",
+                SERVER_START_TIMEOUT,
+            )
+            raise TimeoutError(
+                f"Timeout dopo {SERVER_START_TIMEOUT} secondi durante l'avvio del server locale. "
+                f"Controlla il file di log: {LOG_FILE}"
+            )
         time.sleep(0.05)
-    else:
-        server.should_exit = True
-        logger.critical("Timeout durante l'avvio del server locale.")
-        raise TimeoutError("Timeout durante l'avvio del server locale.")
 
     webview.create_window("Igir GUI — ROM Collection Manager", url, width=1280, height=860, min_size=(960, 640), resizable=True)
     try:
@@ -359,6 +471,7 @@ def main() -> None:
         webview.start(icon=str(ICON))
     finally:
         logger.info("Chiusura Igir GUI")
+        dat_downloads.shutdown()
         runner.shutdown()
         server.should_exit = True
         thread.join(timeout=5)

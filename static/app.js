@@ -16,6 +16,7 @@ let logLines = [];
 let source;
 let currentStatus = 'idle';
 let updateInProgress = false;
+let datDownloadRunning = false;
 
 function splitLines(value) { return value.split(/\r?\n/).map(x => x.trim()).filter(Boolean); }
 function collectConfig() {
@@ -89,12 +90,46 @@ function addLog(stream, line) {
   $('logOutput').scrollTop = $('logOutput').scrollHeight;
   $('logCount').textContent = `${logLines.length} righe`;
 }
+function setDatStatus(state) {
+  datDownloadRunning = state.status === 'running';
+  $('datStatus').textContent = state.message || (
+    state.status === 'finished' ? 'Download completato.' :
+    state.status === 'error' ? 'Download non riuscito.' :
+    state.status === 'stopped' ? 'Download annullato.' : 'Pronto per scaricare.'
+  );
+  $('datStatus').className = `validation ${state.status === 'finished' ? 'good' : state.status === 'error' ? 'bad' : ''}`;
+  $('datProgressBar').style.width = `${state.progress ?? 0}%`;
+  $('datProgressBar').parentElement.classList.toggle('running', datDownloadRunning);
+  document.querySelectorAll('[data-dat-download]').forEach(button => {button.disabled = datDownloadRunning;});
+  $('stopDatDownload').disabled = !datDownloadRunning;
+  $('downloadRedump').disabled = datDownloadRunning || !$('redumpSystem').value;
+}
+async function loadRedumpSystems() {
+  const select = $('redumpSystem');
+  $('refreshRedump').disabled = true;
+  select.replaceChildren(new Option('Caricamento sistemi…',''));
+  try {
+    const result = await request('/api/dats/redump-systems');
+    select.replaceChildren(new Option('Seleziona un sistema',''));
+    result.systems.forEach(system => select.add(new Option(system.name,system.slug)));
+    if (!result.systems.length) throw new Error('Il catalogo Redump non contiene sistemi.');
+    $('downloadRedump').disabled = datDownloadRunning;
+  } catch (error) {
+    select.replaceChildren(new Option('Catalogo non disponibile',''));
+    $('downloadRedump').disabled = true;
+    $('datHelp').textContent = `Impossibile caricare i sistemi Redump: ${error.message}`;
+    addLog('stderr',`Catalogo Redump: ${error.message}`);
+  } finally {
+    $('refreshRedump').disabled = false;
+  }
+}
 function connectEvents() {
   source = new EventSource('/api/events');
   source.onmessage = event => {
     const data = JSON.parse(event.data);
     if (data.type === 'status') setStatus(data.status, data.progress, data.returnCode);
     if (data.type === 'log') addLog(data.stream, data.line);
+    if (data.type === 'dat_status') setDatStatus(data);
   };
   source.onerror = () => addLog('system','Connessione eventi in ripristino…');
 }
@@ -203,6 +238,65 @@ $('updateIgir').addEventListener('click', async () => {
     updateExecutableHint();
   }
 });
+$('openNoIntro').addEventListener('click', async () => {
+  try {
+    await request('/api/dats/open-no-intro',{method:'POST'});
+    addLog('system','Aperto DAT-o-MATIC nel browser. Accetta i termini sul sito e salva il DAT P/C XML nella cartella No-Intro indicata.');
+  } catch (error) {
+    $('datHelp').textContent = error.message;
+    addLog('stderr',`Apertura DAT-o-MATIC: ${error.message}`);
+  }
+});
+document.querySelectorAll('[data-dat-download]').forEach(button => button.addEventListener('click', async () => {
+  try {
+    const result = await request('/api/dats/download',{
+      method:'POST',
+      body:JSON.stringify({provider:button.dataset.datDownload})
+    });
+    setDatStatus(result);
+  } catch (error) {
+    $('datStatus').textContent = error.message;
+    $('datStatus').className = 'validation bad';
+    addLog('stderr',`Download DAT: ${error.message}`);
+  }
+}));
+$('downloadRedump').addEventListener('click', async () => {
+  try {
+    const result = await request('/api/dats/download',{
+      method:'POST',
+      body:JSON.stringify({provider:'redump',system:$('redumpSystem').value})
+    });
+    setDatStatus(result);
+  } catch (error) {
+    $('datStatus').textContent = error.message;
+    $('datStatus').className = 'validation bad';
+    addLog('stderr',`Download DAT Redump: ${error.message}`);
+  }
+});
+$('stopDatDownload').addEventListener('click', async () => {
+  try {
+    setDatStatus(await request('/api/dats/stop',{method:'POST'}));
+  } catch (error) {
+    addLog('stderr',`Annullamento download DAT: ${error.message}`);
+  }
+});
+$('redumpSystem').addEventListener('change', () => {
+  $('downloadRedump').disabled = datDownloadRunning || !$('redumpSystem').value;
+});
+$('refreshRedump').addEventListener('click', loadRedumpSystems);
+$('useDatFolder').addEventListener('click', async () => {
+  try {
+    const result = await request('/api/dats');
+    const paths = splitLines($('dats').value);
+    if (!paths.includes(result.directory)) {
+      $('dats').value = [...paths,result.directory].join('\n');
+      refreshPreview();
+    }
+    addLog('system',`Cartella DAT aggiunta alla configurazione: ${result.directory}`);
+  } catch (error) {
+    addLog('stderr',`Cartella DAT: ${error.message}`);
+  }
+});
 $('profileSelect').addEventListener('change', async () => {
   if (!$('profileSelect').value) return;
 });
@@ -264,6 +358,14 @@ request('/api/logging').then(settings => {
   $('logLevel').value = settings.level;
   $('logFileLocation').textContent = `File: ${settings.file}`;
 }).catch(error => addLog('stderr',`Configurazione log: ${error.message}`));
+request('/api/dats').then(result => {
+  $('datLocation').textContent = `Cartella DATs: ${result.directory}`;
+  setDatStatus(result.status);
+}).catch(error => {
+  $('datLocation').textContent = `Cartella DAT non disponibile: ${error.message}`;
+  addLog('stderr',`Configurazione DAT: ${error.message}`);
+});
+loadRedumpSystems();
 refreshPreview();
 connectEvents();
 refreshProfiles().catch(error=>addLog('stderr',error.message));
