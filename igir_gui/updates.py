@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -103,7 +104,8 @@ def npx_update_command() -> list[str]:
 
 def node_runtime_status() -> dict[str, str | bool | None]:
     node = shutil.which("node")
-    npx = shutil.which("npx")
+    npx = shutil.which("npx.cmd") if os.name == "nt" else None
+    npx = npx or shutil.which("npx")
     return {
         "available": bool(node and npx),
         "node": node,

@@ -24,6 +24,8 @@ def _powershell_literal(value: str) -> str:
 
 
 def _powershell_invocation(argv: list[str], output_path: str) -> list[str]:
+    if argv and argv[0].lower() == "npx":
+        argv = [resolve_npx(), *argv[1:]]
     serialized_argv = json.dumps(argv, ensure_ascii=True)
     script = f"""
 $host.UI.RawUI.WindowTitle = 'Igir GUI - Attività'

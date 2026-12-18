@@ -1,3 +1,4 @@
+import base64
 import io
 import json
 import os
@@ -13,6 +14,7 @@ from igir_gui.runner import ProcessRunner, _powershell_invocation
 from igir_gui.updates import (
     compare_versions,
     npx_update_command,
+    node_runtime_status,
     read_binary_version,
     read_npx_version,
     resolve_npx,
@@ -138,6 +140,17 @@ class CommandBuilderTests(unittest.TestCase):
         finally:
             os.unlink(output_path)
 
+    @patch("igir_gui.runner.resolve_npx", return_value=r"C:\Program Files\nodejs\npx.cmd")
+    def test_powershell_invocation_uses_cmd_launcher_for_bare_npx(self, _resolve_npx) -> None:
+        invocation = _powershell_invocation(["npx", "igir@latest", "copy"], r"C:\temp\output.jsonl")
+        script = base64.b64decode(invocation[-1]).decode("utf-16le")
+        serialized_argv = script.split("-InputObject '", 1)[1].split("'", 1)[0]
+
+        self.assertEqual(
+            json.loads(serialized_argv),
+            [r"C:\Program Files\nodejs\npx.cmd", "igir@latest", "copy"],
+        )
+
     @unittest.skipUnless(os.name == "nt", "PowerShell console is only available on Windows")
     @patch("igir_gui.runner.subprocess.Popen")
     def test_runner_opens_a_new_console_for_visible_activity(self, popen) -> None:
@@ -221,6 +234,17 @@ class UpdateTests(unittest.TestCase):
         which.side_effect = [r"C:\Program Files\nodejs\node.exe", r"C:\Program Files\nodejs\npx.cmd"]
 
         self.assertEqual(resolve_npx(), r"C:\Program Files\nodejs\npx.cmd")
+
+    @unittest.skipUnless(os.name == "nt", "npx.cmd launcher is Windows-specific")
+    @patch("igir_gui.updates.shutil.which")
+    def test_node_runtime_prefers_cmd_launcher_on_windows(self, which) -> None:
+        which.side_effect = [r"C:\Program Files\nodejs\node.exe", r"C:\Program Files\nodejs\npx.cmd"]
+
+        self.assertEqual(node_runtime_status()["npx"], r"C:\Program Files\nodejs\npx.cmd")
+        self.assertEqual(
+            [call.args[0] for call in which.call_args_list],
+            ["node", "npx.cmd"],
+        )
 
     @patch("igir_gui.updates.resolve_npx", return_value=r"C:\Program Files\nodejs\npx.cmd")
     @patch("igir_gui.updates.subprocess.run")
